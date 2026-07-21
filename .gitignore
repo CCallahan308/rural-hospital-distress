@@ -1,0 +1,95 @@
+# Compiled Python files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Distribution / packaging
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Pytest / coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Type-checker caches
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# --- Project data (excluded: large files, not committed) ---
+
+# Scratch / debug scripts (not part of pipeline)
+/scratch/
+
+# Raw downloaded data (HCRIS ZIPs, Sheps files — multi-MB/GB)
+/data/raw/*
+
+# Interim & processed data
+/data/interim/
+/data/processed/
+
+# Model artifacts
+/models/
+
+# Reports (generated)
+/reports/*.png
+/reports/*.pdf
+/reports/*.csv
+
+# Keep directory placeholders (allow empty data dirs to persist in git)
+!**/.gitkeep
+
+# OS files
+Thumbs.db
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Secrets — NEVER commit secrets or credentials
+.env
+*.pem
+*.key
+
+# Stray local logs
+/terminal_logs/
+
+# Superseded Phase-4 report (kept locally for provenance, not published)
+/reports/modeling/superseded/
+
+# Internal review / process docs (kept locally, not part of the public portfolio)
+/CAPSTONE_REVIEW.md
+/FIX_PROMPT.md
+/FIXES_APPLIED.md
+/FINAL_CLEANUP.md
+
+# Local working files / session artifacts (not part of the public portfolio)
+/shared_files.md
+/.note_register
+/.zcode/
+/cms_datasets.json
+/reports/test.txt
+/reports/ps_test.txt
+/reports/failure_diagnosis_chunks.txt
+/reports/failure_diagnosis_inspection.json
+/reports/handoff_for_review.md
+/reports/modeling_infrastructure_check.txt
+/linkedin/
+
+# No PII beyond public datasets; nothing else to exclude.
+
+# Generated model prediction dumps in report subfolders (regenerable; extends /reports/*.csv)
+/reports/**/*.csv

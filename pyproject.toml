@@ -1,0 +1,70 @@
+# ruff-style
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rural-hospital-distress"
+version = "0.1.0"
+description = "ML capstone predicting financial-distress closure/conversion risk for U.S. rural hospitals."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Christian Callahan" }]
+
+dependencies = [
+    # Data store
+    "duckdb>=0.10.0",
+    # Parquet IO
+    "pyarrow>=14.0",
+    # Numerics / tabular
+    "pandas>=2.1",
+    "numpy>=1.26",
+    # ML
+    "scikit-learn>=1.4",
+    "xgboost>=2.0",
+    "lightgbm>=4.3",
+    # Entity resolution + hyperparameter search
+    "rapidfuzz>=3.0",
+    "optuna>=3.6",
+    # Survival analysis
+    "lifelines>=0.27",
+    "scikit-survival>=0.23",
+    # Interpretability
+    "shap>=0.44",
+    # Plotting
+    "matplotlib>=3.8",
+    "seaborn>=0.13",
+    # HTTP download utilities
+    "requests>=2.31",
+    # Config / CLI
+    "pyyaml>=6.0",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+]
+
+[project.scripts]
+rhd-data = "src.pipelines.data_pipeline:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP"]
