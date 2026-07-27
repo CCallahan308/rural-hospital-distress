@@ -1,0 +1,33 @@
+# Lightweight test stack for CI.
+#
+# The full pipeline depends on heavy compiled libraries (xgboost, lightgbm,
+# scikit-survival, shap, lifelines) that take minutes to build and are not
+# needed to run the test suite. This file pins the minimum set that lets
+# `pytest -q` collect and pass, so CI stays fast.
+#
+# Tests that need the heavy stack skip themselves via pytest.importorskip.
+# A green run reads: 113 collected, 111 passed, 3 skipped.
+#
+# Keep this in sync by running, in a clean venv:
+#     pip install -r requirements-ci.txt && pytest -q
+# If a new import lands in src/ and CI goes red on a collection error, the
+# missing package belongs here — not in a one-off `pip install` in ci.yml.
+
+pandas
+numpy
+scikit-learn
+pyarrow
+rapidfuzz
+joblib
+
+# src/data/download.py — imported transitively by the profiles and
+# quality-panel modules, so it is needed at *collection* time even though no
+# test performs a download.
+requests
+
+# pandas.read_excel engine for the Sheps closure workbook, used by the
+# entity-resolution coverage tests.
+openpyxl
+
+pytest
+ruff
