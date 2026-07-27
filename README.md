@@ -305,7 +305,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -e .
 
 ruff check .  # lint
-make test     # 134 tests locally, 113 in CI
+make test     # 134 with data built; 92 passed / 22 skipped on a fresh clone
 make all      # data -> features -> train -> evaluate -> explain -> dashboard -> sensitivity
 ```
 
@@ -313,21 +313,31 @@ Individual stages: `make data`, `make features`, `make train`, `make evaluate`,
 `make explain`, `make dashboard`, `make sensitivity`. Fixed `SEED = 42`, pinned
 `requirements-lock.txt`, cached idempotent downloads.
 
-**On the test count.** Two numbers, both measured, and they differ for a reason:
+**On the test count.** Three numbers, all measured, and they differ for reasons worth
+stating rather than hiding:
 
-| Environment | Collected | Result |
-|---|---|---|
-| Full local install (`pip install -e .`) | 134 | 134 passed |
-| CI (lightweight stack, no `xgboost`) | 113 | 111 passed, 3 skipped |
+| Environment | Result |
+|---|---|
+| Full install + built data (`pip install -e .` then `make data`) | **134 passed** |
+| Full install, fresh clone, no data | 111 passed, 3 skipped |
+| **CI** — lightweight stack, fresh clone, no data | **92 passed, 22 skipped** |
 
-CI deliberately installs only pandas, numpy, scikit-learn, pyarrow, rapidfuzz and joblib
-to stay fast and reliable. `tests/test_quality_modeling.py` (21 tests) is skipped at the
-module level by `pytest.importorskip("xgboost")` and is therefore never collected there,
-which is the 134 → 113 gap. The 3 skips are two scoring tests that need `xgboost` plus
-the module-level skip, which pytest counts in the tally.
+Two independent things shrink the number, and neither is a failure:
 
-The `tests-134` badge is a static shields.io image — nothing derives it, so treat it as a
-claim to verify rather than evidence. Click the CI badge for the live run.
+1. **No `xgboost` in CI.** The workflow installs only the lightweight core from
+   [`requirements-ci.txt`](requirements-ci.txt) so runs finish in ~30 seconds.
+   `tests/test_quality_modeling.py` (21 tests) is skipped at the module level by
+   `pytest.importorskip("xgboost")` and is never collected there.
+2. **No data in a fresh clone.** `data/` is gitignored — the HCRIS panel is multi-GB and
+   regenerable. The 19 tests that read the built crosswalk, quality panel, or trained
+   model bundles skip themselves and say so. Run `-ra` (CI does) and every skip prints
+   its reason.
+
+So a green CI run reads `92 passed, 22 skipped`, and every one of those 22 skips names
+the artifact it wants. To see all 134, build the data first.
+
+The `tests-134` badge is a static shields.io image — nothing derives it from a run, so
+treat it as a claim to verify rather than as evidence. The CI badge beside it is live.
 
 ---
 
@@ -339,7 +349,8 @@ src/        Library code
   profiles/                                                          CAH quality study
 scripts/    Pipeline entry points (run via make targets)
 notebooks/  Intentionally no notebooks — see notebooks/README.md for why
-tests/      134 tests, including the leakage, temporal-boundary, and calibration checks
+tests/      134 tests (data-dependent ones skip on a fresh clone), including the
+            leakage, temporal-boundary, and calibration checks
 reports/    Paper, model card, executive brief, figures, hold-out and sensitivity results
   quality/ profiles/                                                 CAH quality study
 docs/       Static dashboard served by GitHub Pages

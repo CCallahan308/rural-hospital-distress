@@ -53,17 +53,26 @@ VALID_CONFIDENCE_LEVELS = {"high", "medium", "low", "unmatched"}
 # ---------------------------------------------------------------------------
 @pytest.fixture(scope="module")
 def crosswalk() -> pd.DataFrame:
-    """Load the crosswalk CSV, failing fast if it does not exist."""
+    """Load the crosswalk CSV.
+
+    Skips rather than fails when the file is absent. ``data/processed/`` is
+    gitignored and regenerable, so a fresh clone (CI included) will never have
+    it. Using ``pytest.fail`` here made CI permanently red on a condition that
+    is expected and harmless. Every other data-dependent module in this suite
+    skips; this one is now consistent with them.
+    """
     if not CROSSWALK_PATH.exists():
-        pytest.fail(f"Crosswalk not found at {CROSSWALK_PATH}. Run the entity-resolution pipeline.")
+        pytest.skip(f"Crosswalk not present at {CROSSWALK_PATH}; "
+                    "run the entity-resolution pipeline (`make data`) to enable "
+                    "these coverage checks.")
     return pd.read_csv(CROSSWALK_PATH, dtype=str)
 
 
 @pytest.fixture(scope="module")
 def sheps() -> pd.DataFrame:
-    """Load the Sheps source data, failing fast if it does not exist."""
+    """Load the Sheps source workbook, skipping when it is not present."""
     if not SHEPS_PATH.exists():
-        pytest.fail(f"Sheps data not found at {SHEPS_PATH}. Run 'make data'.")
+        pytest.skip(f"Sheps source not present at {SHEPS_PATH}; run `make data`.")
     df = pd.read_excel(SHEPS_PATH)
     # Keep only actual hospital rows (drop blank/footnote rows)
     df = df.dropna(subset=["Hospital", "State", "Closure Year"]).copy()
