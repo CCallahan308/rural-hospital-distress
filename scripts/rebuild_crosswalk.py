@@ -6,11 +6,11 @@ Rebuilds the crosswalk with all corrections from deep investigation:
 - Resolves the duplicate CCN 110062 (Southwest Georgia Regional incorrectly assigned)
 - Standardizes confidence levels
 """
-import pandas as pd
-import duckdb
 import os
-import re
 import time
+
+import duckdb
+import pandas as pd
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 start = time.time()
@@ -153,7 +153,7 @@ print(f"Unmatched: {((~cw['resolved_ccn'].notna()) | (cw['resolved_ccn'] == ''))
 
 # List final unmatched
 unmatched_final = cw[(cw['resolved_ccn'].isna()) | (cw['resolved_ccn'] == '')]
-print(f"\nFinal unmatched records:")
+print("\nFinal unmatched records:")
 for _, r in unmatched_final.iterrows():
     print(f"  - {r['sheps_name']} ({r['sheps_city']}, {r['sheps_state']}) Year: {r['sheps_closure_year']}")
 
@@ -165,7 +165,7 @@ print("STEP 3: Writing crosswalk.csv")
 print("=" * 70)
 
 output_cols = ['sheps_name', 'sheps_state', 'sheps_city', 'sheps_closure_year',
-               'sheps_closure_type', 'resolved_ccn', 'match_method', 
+               'sheps_closure_type', 'resolved_ccn', 'match_method',
                'match_confidence', 'match_notes']
 cw_final = cw[output_cols].copy()
 # Clean up NaN values in resolved_ccn

@@ -6,6 +6,8 @@ are scattered across the pipeline. Import :data:`SEED` everywhere.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 # ---------------------------------------------------------------------------
 # Reproducibility
 # ---------------------------------------------------------------------------
@@ -18,8 +20,6 @@ SEED: int = 42
 # ---------------------------------------------------------------------------
 # Project paths (resolved relative to the repository root)
 # ---------------------------------------------------------------------------
-
-from pathlib import Path
 
 #: Repository root (the directory that contains ``src/``).
 PROJECT_ROOT: Path = Path(__file__).resolve().parent.parent

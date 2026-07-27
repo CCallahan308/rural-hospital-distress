@@ -180,7 +180,7 @@ summary.to_csv(INTERIM / "cah_coverage_summary.csv", index=False)
 
 # Print headline measures per dataset for the three candidates
 print("=" * 78)
-print("HEADLINE CANDIDATE MEASURES (coverage of CAH universe, N=%d)" % n_cah_universe)
+print(f"HEADLINE CANDIDATE MEASURES (coverage of CAH universe, N={n_cah_universe})")
 print("=" * 78)
 
 # HCAHPS overall star rating

@@ -28,8 +28,7 @@ jobs:
           pip install pandas numpy scikit-learn pyarrow rapidfuzz joblib pytest ruff
 
       - name: Lint (ruff)
-        continue-on-error: true
-        run: ruff check src tests
+        run: ruff check .
 
       - name: Run tests
         run: pytest -q

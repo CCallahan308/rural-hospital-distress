@@ -93,3 +93,10 @@ Thumbs.db
 
 # Generated model prediction dumps in report subfolders (regenerable; extends /reports/*.csv)
 /reports/**/*.csv
+
+# Publishing workflow artifacts — never publish
+_review/
+CLAUDE.md
+
+# Local mirror of the Pages report; docs/index.html is the published one
+/reports/scoring_dashboard.html

@@ -34,50 +34,52 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
+import sys
+
+import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import joblib
 
-import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import config
-from src.utils import get_logger, set_global_seed
-
+from src.evaluation.fairness import (
+    add_payer_mix_quartile,
+    compute_slices,
+    surface_disparity,
+)
+from src.features.geography import (
+    add_bed_size_tier,
+    add_geography,
+    add_ownership_category,
+)
+from src.modeling.calibration import (
+    assert_calibration_not_degenerate,
+    fit_calibrator_out_of_fold,
+)
 from src.modeling.data_prep import (
     LOGISTIC_FEATURES,
     TREE_FEATURES,
-    load_panel,
     compute_tenure,
     filter_modelable,
-)
-from src.modeling.temporal_cv import temporal_cv_split
-from src.modeling.preprocessing import LeakageSafePreprocessor
-from src.modeling.models import (
-    build_xgboost,
-    build_penalized_logistic,
-    build_discrete_hazard,
+    load_panel,
 )
 from src.modeling.hparam_search import run_hyperparameter_search
 from src.modeling.metrics_ext import (
     compute_classification_metrics,
-    compute_reliability_curve,
     compute_lift_at_top_k,
 )
-from src.modeling.calibration import Calibrator
-from src.features.geography import (
-    add_geography,
-    add_bed_size_tier,
-    add_ownership_category,
+from src.modeling.models import (
+    build_discrete_hazard,
+    build_penalized_logistic,
+    build_xgboost,
 )
-from src.evaluation.fairness import (
-    compute_slices,
-    add_payer_mix_quartile,
-    surface_disparity,
-)
+from src.modeling.preprocessing import LeakageSafePreprocessor
+from src.modeling.temporal_cv import temporal_cv_split
+from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -256,8 +258,13 @@ def search_all_hyperparameters(
 def train_holdout_models(
     clf_cv: pd.DataFrame,
     search_results: dict[str, dict],
+    folds: list,
 ) -> dict[str, Path]:
-    """Train each model on all <=2018 data; save as *_holdout.joblib."""
+    """Train each model on all <=2018 data; save as *_holdout.joblib.
+
+    ``folds`` are the temporal CV folds over the <=2018 window. They are used
+    only to build the out-of-fold calibration set, never to select anything.
+    """
     log.info("=" * 70)
     log.info("STEP 3: TRAIN FINAL MODELS ON ALL <=2018 DATA")
     log.info("=" * 70)
@@ -278,26 +285,50 @@ def train_holdout_models(
         y = clf_cv["target_close_within_k"].values.astype(int)
         spw = (y == 0).sum() / max(1, y.sum())
 
-        if name == "xgboost":
-            model = build_xgboost(best_params, seed=SEED, scale_pos_weight=spw)
-        elif name == "penalized_logistic":
-            model = build_penalized_logistic(best_params, seed=SEED)
-        elif name == "discrete_hazard":
-            model = build_discrete_hazard(best_params, seed=SEED)
-        else:
-            raise ValueError(name)
+        def _factory(nm=name, bp=best_params, w=spw):
+            if nm == "xgboost":
+                return build_xgboost(bp, seed=SEED, scale_pos_weight=w)
+            if nm == "penalized_logistic":
+                return build_penalized_logistic(bp, seed=SEED)
+            if nm == "discrete_hazard":
+                return build_discrete_hazard(bp, seed=SEED)
+            raise ValueError(nm)
 
+        model = _factory()
         model.fit(X, y)
 
-        y_train_pred = model.predict_proba(X)[:, 1]
-        cal = Calibrator(method=CALIBRATION_METHOD)
-        cal.fit(y, y_train_pred)
+        # Calibrate on OUT-OF-FOLD predictions, never on in-sample ones.
+        #
+        # Fitting isotonic on `model.predict_proba(X)` — the model's own
+        # training predictions — was the original implementation and it is
+        # wrong. XGBoost with scale_pos_weight separates its training data
+        # almost perfectly, so the isotonic map degenerates to a handful of
+        # steps that send ~all unseen rows to 0.0. That drove hold-out AUROC
+        # to exactly 0.50 and was mistaken for model failure. Measured on the
+        # 2019-2021 hold-out: in-sample fit gave AUROC 0.500 / 2 distinct
+        # values; out-of-fold fit gives AUROC 0.867 / 24 distinct values on
+        # the identical model and rows.
+        cal, cal_diag = fit_calibrator_out_of_fold(
+            X, y, folds, _factory,
+            method=CALIBRATION_METHOD,
+            context=f"{name} holdout model",
+        )
+        log.info("%s calibration diagnostics: %s", name, cal_diag)
+
+        # Hard guard: a flattened ranking must fail the run, not ship.
+        assert_calibration_not_degenerate(
+            model.predict_proba(X)[:, 1],
+            cal.transform(model.predict_proba(X)[:, 1]),
+            context=f"{name} holdout model (train rows)",
+        )
 
         path = MODELS_DIR / f"{name}_holdout.joblib"
         joblib.dump({
             "model": model,
             "preprocessor": pre,
             "calibrator": cal,
+            "calibration_diagnostics": cal_diag,
+            "calibration_fit_on": "out_of_fold_temporal_cv",
             "feature_names": feats,
             "best_params": best_params,
             "add_year_intercepts": cfg["add_year_intercepts"],
@@ -850,7 +881,7 @@ def main() -> None:
     else:
         log.info("Using cached hyperparameter search results.")
 
-    artifact_paths = train_holdout_models(clf_cv, search_results)
+    artifact_paths = train_holdout_models(clf_cv, search_results, folds)
 
     predictions = score_holdout(clf_holdout, artifact_paths)
 

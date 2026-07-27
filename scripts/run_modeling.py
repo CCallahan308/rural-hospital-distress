@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import pickle
 import time
 import warnings
@@ -31,38 +30,43 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
+
 matplotlib.use("Agg")
+import sys
+
+import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import joblib
 
-import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import config
-from src.utils import get_logger, set_global_seed
-
+from src.modeling.calibration import (
+    Calibrator,
+    assert_calibration_not_degenerate,
+    fit_calibrator_out_of_fold,
+    make_inner_temporal_folds,
+)
 from src.modeling.data_prep import (
     LOGISTIC_FEATURES,
     TREE_FEATURES,
-    load_panel,
     compute_tenure,
     filter_modelable,
-)
-from src.modeling.temporal_cv import temporal_cv_split
-from src.modeling.preprocessing import LeakageSafePreprocessor
-from src.modeling.models import (
-    build_xgboost,
-    build_penalized_logistic,
+    load_panel,
 )
 from src.modeling.hparam_search import run_hyperparameter_search
 from src.modeling.metrics_ext import (
     compute_classification_metrics,
     compute_reliability_curve,
 )
-from src.modeling.calibration import Calibrator
+from src.modeling.models import (
+    build_penalized_logistic,
+    build_xgboost,
+)
+from src.modeling.preprocessing import LeakageSafePreprocessor
+from src.modeling.temporal_cv import temporal_cv_split
+from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -272,11 +276,39 @@ def evaluate_models(
             y_prob_raw = model.predict_proba(X_val)[:, 1]
 
             # --- Step 4: Calibration within temporal CV ---
-            # Fit calibrator on TRAIN predictions, apply to VAL predictions
-            y_train_pred = model.predict_proba(X_train)[:, 1]
-            calibrator = Calibrator(method=CALIBRATION_METHOD)
-            calibrator.fit(y_train, y_train_pred)
+            # The calibrator is fit on OUT-OF-FOLD predictions drawn from an
+            # inner forward-chaining split of this fold's training rows. It
+            # never sees the outer validation fold.
+            #
+            # Fitting on `model.predict_proba(X_train)` instead — the model's
+            # own in-sample predictions — degenerates isotonic regression into
+            # a near-constant step function for strong learners, which flattens
+            # the ranking on unseen rows. See src/modeling/calibration.py.
+            inner = make_inner_temporal_folds(
+                train_df["ayear"].values, n_folds=3, min_train_years=5)
+            if inner:
+                calibrator, _ = fit_calibrator_out_of_fold(
+                    X_train, y_train, inner,
+                    lambda p=best_params, w=spw: cfg["builder"](p, w),
+                    method=CALIBRATION_METHOD,
+                    context=f"{model_name} fold {fold.fold_id}",
+                )
+            else:
+                log.warning("  Fold %d: too few years for inner calibration "
+                            "split; falling back to in-sample fit.",
+                            fold.fold_id)
+                calibrator = Calibrator(method=CALIBRATION_METHOD)
+                calibrator.fit(y_train, model.predict_proba(X_train)[:, 1])
             y_prob_cal = calibrator.transform(y_prob_raw)
+
+            # Warn (do not raise) inside CV: an early fold with 2-3 positives
+            # can legitimately produce a coarse map. The hard guard lives on
+            # the final hold-out models.
+            assert_calibration_not_degenerate(
+                y_prob_raw, y_prob_cal,
+                context=f"{model_name} fold {fold.fold_id} validation",
+                raise_on_fail=False,
+            )
 
             base_rate_val = float(y_val.mean())
 
@@ -353,8 +385,12 @@ def evaluate_models(
 def train_final_models(
     clf_cv: pd.DataFrame,
     search_results: dict,
+    folds: list,
 ) -> dict[str, Path]:
-    """Train final models on all CV data (excluding hold-out) and save."""
+    """Train final models on all CV data (excluding hold-out) and save.
+
+    ``folds`` supply the out-of-fold predictions used to fit each calibrator.
+    """
     log.info("=" * 70)
     log.info("STEP 4: TRAIN FINAL MODELS ON FULL TRAINING DATA")
     log.info("=" * 70)
@@ -379,16 +415,25 @@ def train_final_models(
         model = builder(best_params, spw)
         model.fit(X, y)
 
-        # Calibrator on training predictions
-        y_train_pred = model.predict_proba(X)[:, 1]
-        cal = Calibrator(method=CALIBRATION_METHOD)
-        cal.fit(y, y_train_pred)
+        # Calibrator fit on OUT-OF-FOLD predictions, not in-sample ones.
+        cal, cal_diag = fit_calibrator_out_of_fold(
+            X, y, folds, lambda p=best_params, w=spw, b=builder: b(p, w),
+            method=CALIBRATION_METHOD,
+            context=f"{name} final model",
+        )
+        assert_calibration_not_degenerate(
+            model.predict_proba(X)[:, 1],
+            cal.transform(model.predict_proba(X)[:, 1]),
+            context=f"{name} final model (train rows)",
+        )
 
         path = MODELS_DIR / f"{name}_final.joblib"
         joblib.dump({
             "model": model,
             "preprocessor": pre,
             "calibrator": cal,
+            "calibration_diagnostics": cal_diag,
+            "calibration_fit_on": "out_of_fold_temporal_cv",
             "feature_names": feat_cols,
             "best_params": best_params,
             "calibration_method": CALIBRATION_METHOD,
@@ -540,8 +585,7 @@ def _plot_reliability_curves(all_reliability: dict) -> None:
 
 def _plot_roc_pr_curves(all_reliability: dict) -> None:
     """ROC and PR curves from pooled validation predictions."""
-    from sklearn.metrics import (
-        roc_curve, precision_recall_curve, auc)
+    from sklearn.metrics import auc, precision_recall_curve, roc_curve
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 6))
     labels_map = {MODEL_A: "XGBoost", MODEL_B: "ElasticNet"}
@@ -886,9 +930,9 @@ def generate_report(
                  "folds.")
     lines.append("- [x] **Small hyperparameter search** — "
                  f"{N_TRIALS} trials per model (constraint: max 15-20).")
-    lines.append(f"- [x] **Two complete models** — XGBoost (A) + ElasticNet "
-                 f"(B), both fully evaluated (constraint: complete 2 > "
-                 f"partial 4).")
+    lines.append("- [x] **Two complete models** — XGBoost (A) + ElasticNet "
+                 "(B), both fully evaluated (constraint: complete 2 > "
+                 "partial 4).")
     lines.append("- [x] **Calibration** — " + CALIBRATION_METHOD +
                  " regression fit on training predictions; Brier + reliability "
                  "reported.")
@@ -1021,9 +1065,9 @@ def main() -> None:
 
     summary = make_comparison(results_df, all_reliability, clf_cv)
 
-    artifact_paths = train_final_models(clf_cv, search_results)
+    train_final_models(clf_cv, search_results, folds)
 
-    report = generate_report(folds, results_df, summary, search_results, clf_cv)
+    generate_report(folds, results_df, summary, search_results, clf_cv)
 
     update_decisions(search_results, summary)
 

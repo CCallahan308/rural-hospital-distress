@@ -20,7 +20,6 @@ Run from the project root::
 import os
 import sys
 
-import numpy as np
 import pandas as pd
 
 # Ensure we run from the project root regardless of invocation directory.

@@ -19,24 +19,25 @@ import warnings
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
+import sys
+
+import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import joblib
 
-import sys
-from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import config
-from src.utils import get_logger, set_global_seed
-from src.modeling.data_prep import load_panel, compute_tenure, filter_modelable
 from src.interpretability.explain import (
-    compute_shap,
     compute_coefficient_importance,
+    compute_shap,
     reconcile_with_literature,
 )
+from src.modeling.data_prep import compute_tenure, filter_modelable, load_panel
+from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
 warnings.filterwarnings("ignore", category=UserWarning)
@@ -113,7 +114,6 @@ def run_coefficient_analysis(
 ) -> dict:
     """Extract and plot coefficient-based importance for linear models."""
     model = bundle["model"]
-    pre = bundle["preprocessor"]
     feature_names = bundle["feature_names"]
 
     importance = compute_coefficient_importance(model, feature_names)

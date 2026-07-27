@@ -38,8 +38,6 @@ from src.profiles.narrative import (
 )
 from src.profiles.pdf_builder import ProfileData, build_profile_pdf
 from src.profiles.peer_matching import (
-    MATCH_CATEGORICAL_COLS,
-    MATCH_CONTINUOUS_COLS,
     find_peers,
     load_universe_with_all_quality,
     percentile_rank,

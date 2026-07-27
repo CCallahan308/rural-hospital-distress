@@ -8,9 +8,10 @@ Run from the project root::
     python scripts/verify_leakage.py
 """
 import os
-import pandas as pd
-import numpy as np
 import sys
+
+import numpy as np
+import pandas as pd
 
 # Ensure we run from the project root regardless of invocation directory.
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -22,8 +23,6 @@ def main():
     checks = []
 
     feat_cols = [c for c in df.columns if c.endswith("_feat")]
-    target_cols = {"event_time","event_observed","target_close_within_k","target_labelable",
-                   "closure_year","closure_type","is_closer"}
 
     # Check 1: one row per hospital-year
     dup = df.duplicated(subset=["pn","ayear"]).sum()
@@ -39,7 +38,9 @@ def main():
     # We verify by reconstructing: for each CCN, feat value at t should equal
     # the raw settled value at t-1.
     # Test on operating_margin.
-    sample = df[["pn","ayear","settled","operating_margin","operating_margin_feat"]].dropna(subset=["operating_margin_feat"])
+    sample = df[
+        ["pn", "ayear", "settled", "operating_margin", "operating_margin_feat"]
+    ].dropna(subset=["operating_margin_feat"])
     mismatches = 0
     for pn, g in sample.head(5000).groupby("pn"):
         g = g.sort_values("ayear")
@@ -73,7 +74,8 @@ def main():
     for _, r in closes.head(2000).iterrows():
         if pd.isna(r["target_close_within_k"]):
             continue
-        cy = r["closure_year"]; t = r["ayear"]
+        cy = r["closure_year"]
+        t = r["ayear"]
         expected = 1 if (t+1 <= cy <= t+2) else 0
         if r["target_close_within_k"] != expected:
             ok_window = False

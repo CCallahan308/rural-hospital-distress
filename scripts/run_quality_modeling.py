@@ -42,14 +42,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from src import config
+from src.evaluation.fairness import add_payer_mix_quartile
 from src.evaluation.regression_slices import (
     compute_regression_slices,
     surface_regression_disparity,
 )
 from src.features.geography import add_bed_size_tier, add_geography
-from src.evaluation.fairness import add_payer_mix_quartile
 from src.modeling.cross_sectional_cv import (
-    CrossSectionalFold,
     cross_sectional_kfold,
     train_test_split_stratified,
 )
@@ -285,7 +284,6 @@ def score_test(test_df, bundles):
     test_preds_parts = []
     for name, bundle in bundles.items():
         pre = bundle["preprocessor"]
-        feats = bundle["feature_names"]
         model = bundle["model"]
 
         X_test = pre.transform(test_df)

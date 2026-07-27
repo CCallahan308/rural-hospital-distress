@@ -20,12 +20,12 @@ import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from scipy import stats
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -295,7 +295,7 @@ for feat, pct in overall_missing.items():
 report_lines.append("")
 report_lines.append("### By-Year Missingness")
 report_lines.append("")
-report_lines.append(f"See `figures/eda/01_missingness_heatmap_by_year.png` for the full year x feature heatmap. Key observations:")
+report_lines.append("See `figures/eda/01_missingness_heatmap_by_year.png` for the full year x feature heatmap. Key observations:")
 report_lines.append("")
 # Compute which years have elevated missingness for key features
 for feat in ["operating_margin_feat", "cost_to_charge_ratio_feat", "fixed_cost_ratio_proxy_feat"]:
@@ -538,7 +538,7 @@ report_lines.append("")
 for yr, cnt in hospitals_per_year.items():
     report_lines.append(f"- {int(yr)}: {cnt:,} hospitals")
 report_lines.append("")
-report_lines.append(f"See `figures/eda/03_temporal_cohort_drift.png` and `03_ownership_drift.png`.")
+report_lines.append("See `figures/eda/03_temporal_cohort_drift.png` and `03_ownership_drift.png`.")
 report_lines.append("")
 report_lines.append("### Structural Breaks / Regime Changes")
 report_lines.append("")

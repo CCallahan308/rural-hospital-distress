@@ -75,7 +75,6 @@ def score_hospital(
 
     # Try to find the row — CCN may be stored as int or str
     ccn_str = str(ccn).zfill(6)
-    ccn_int = int(ccn_str)
     mask = (df["pn"].astype(str).str.zfill(6) == ccn_str) & (df["ayear"] == year)
     if mask.sum() == 0:
         raise ValueError(

@@ -63,8 +63,17 @@ python_files = ["test_*.py"]
 addopts = "-v --tb=short"
 
 [tool.ruff]
-line-length = 100
+line-length = 120
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+# These three files are dominated by long single-line string literals: the
+# hand-curated CCN crosswalk (one hospital and its provenance note per line)
+# and the generated EDA report prose. Wrapping the strings would obscure the
+# content without making the code more readable.
+"src/data/entity_resolution.py" = ["E501"]
+"scripts/rebuild_crosswalk.py" = ["E501"]
+"scripts/run_eda.py" = ["E501"]

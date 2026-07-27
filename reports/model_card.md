@@ -31,10 +31,11 @@ intervention decisions.
   (HCRIS records with valid CCNs in the Sheps Center closure universe).
 
 ### 1.3 Published Outputs and Identifiers
-The repository publishes per-hospital-year predicted probabilities (in
-`reports/modeling/predictions/`) and an interactive dashboard keyed by CMS
-Certification Number (CCN). This is a deliberate reproducibility choice, made
-on the following grounds:
+The repository publishes an interactive dashboard keyed by CMS Certification Number
+(CCN). The underlying per-hospital-year predicted probabilities are written to
+`reports/modeling/predictions/*.csv` by `make evaluate` but are **not committed** —
+they are regenerable and are excluded by `.gitignore`. Publishing CCN-keyed scores at
+all is a deliberate reproducibility choice, made on the following grounds:
 
 - CCNs and every input feature are already public (CMS HCRIS; UNC Sheps
   Center closure list). No non-public information is disclosed.
