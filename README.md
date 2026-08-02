@@ -2,14 +2,14 @@
 
 [![CI](https://github.com/CCallahan308/rural-hospital-distress/actions/workflows/ci.yml/badge.svg)](https://github.com/CCallahan308/rural-hospital-distress/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue.svg)
-![Tests](https://img.shields.io/badge/tests-134%20passing-brightgreen.svg)
+![Tests](https://img.shields.io/badge/tests-156%20passing-brightgreen.svg)
 ![Code style](https://img.shields.io/badge/lint-ruff-000000.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 My master's capstone. It predicts 1-to-2-year-ahead closure or conversion risk for
 U.S. rural hospitals using only public CMS cost-report financials.
 
-> **Status, 27 July 2026.** I found a calibration defect in my own pipeline while
+> **Status, 29 July 2026.** I found a calibration defect in my own pipeline while
 > reviewing this repo for publication. The fix and its regression tests are merged;
 > the pipeline re-run that regenerates every downstream number is still in progress.
 > Sections tagged **[pre-fix]** below carry numbers produced by the defective code and
@@ -17,6 +17,18 @@ U.S. rural hospitals using only public CMS cost-report financials.
 > [published report](https://ccallahan308.github.io/rural-hospital-distress/) will
 > likewise show a red *degenerate calibration* banner until it is regenerated — that
 > banner is the new guard working, not a rendering error.
+>
+> **Correction, 29 July.** My first fix was incomplete and I want that on the record.
+> I repaired the calibration in the primary pipeline and in the hold-out evaluation, then
+> reported the defect as closed. It was still live in `scripts/run_sensitivity.py`, which
+> kept fitting isotonic on `model.predict_proba(X)` over its own training rows and kept
+> producing pre-COVID numbers that looked plausible. Two lessons, and the second is the
+> one I actually needed: a defect found in one code path should be searched for in every
+> other path before being called fixed, and a unit test proving that a mistake *is* wrong
+> is not the same as a guard proving no script *makes* it. The second guard now exists
+> ([`tests/test_no_in_sample_calibration.py`](tests/test_no_in_sample_calibration.py)):
+> it parses every pipeline script and fails the build if a calibrator is handed a model's
+> own predictions, whether inlined or passed through a variable.
 
 ### The signal survives the hold-out. What broke was the calibration.
 
@@ -82,7 +94,7 @@ Six numbered sections:
 6. **How to read this** — sample size, policy shock, scope, identifiers.
 
 It is a report, not an interactive tool: no search, no filtering, no per-hospital
-drill-down. Regenerate with `make dashboard`
+drill-down. Regenerate with `python run.py dashboard`
 ([`src/scoring/dashboard.py`](src/scoring/dashboard.py)), which also refreshes
 `docs/images/`.
 
@@ -172,9 +184,11 @@ the COVID-relief explanation is exactly what the re-run needs to re-establish.
 
 ### Pre-COVID hold-out, 2017-2018 (sensitivity experiment)
 
-**[pre-fix]** Also produced by the defective calibrator. Its whole purpose was
-to explain a hold-out failure that turns out not to have happened, so this experiment
-needs re-running *and* rethinking, not just recomputing.
+**[pre-fix]** Also produced by the defective calibrator, and for longer than the rest of
+the pipeline: `run_sensitivity.py` was still fitting isotonic in-sample two days after I
+reported the defect closed (see the correction at the top). It is now fixed and guarded.
+Beyond recomputing, this experiment needs rethinking, because its whole purpose was to
+explain a hold-out failure that turns out not to have happened.
 
 Partial recovery: AUROC 0.728, best PR-AUC 0.072 against a 0.366% base rate, 19.5x lift.
 Note the base rate is roughly 7x the primary hold-out's. This is a genuinely easier test —
@@ -200,11 +214,18 @@ incomplete cost report can leak its own closure. I built the pipeline to rule bo
   unit-tested in [`tests/test_feature_lag.py`](tests/test_feature_lag.py).
 - **Metrics for a rare event.** PR-AUC as the primary metric (not AUROC), the base rate
   quoted next to every number, and isotonic calibration with Brier scores.
-- **A calibration guard.** Isotonic regression fit on in-sample predictions silently
-  destroyed the model's ranking here, and the resulting AUROC of exactly 0.50 was
-  mistaken for a finding for months.
-  [`assert_calibration_not_degenerate`](src/modeling/calibration.py) now fails the run if
-  a calibrator collapses, and calibrators are fit on out-of-fold predictions only.
+- **A calibration guard, in two layers.** Isotonic regression fit on in-sample
+  predictions silently destroyed the model's ranking here, and the resulting AUROC of
+  exactly 0.50 was mistaken for a finding for months.
+  [`assert_calibration_not_degenerate`](src/modeling/calibration.py) fails the run if a
+  calibrator collapses, and calibrators are fit on out-of-fold predictions only. That
+  behavioural guard was not enough on its own: it only fires on code paths that actually
+  execute, and the sensitivity script kept the defect for two days after the "fix"
+  because nobody had run it. So there is a second, static layer.
+  [`tests/test_no_in_sample_calibration.py`](tests/test_no_in_sample_calibration.py)
+  parses each pipeline script and rejects any `.fit()` handed a model's own predictions,
+  including through an intermediate variable, which is the form the real bug took. It
+  carries its own negative controls, so neutering the check fails the suite.
 
 Ruling out leakage was necessary but not sufficient. The setup was leakage-free the whole
 time and still produced a wrong conclusion, because nothing was checking that the
@@ -290,7 +311,7 @@ report says so.
 | Three sample profiles | [`reports/profiles/`](reports/profiles/) |
 | Coverage caveat: only 80% of CAHs report | [`reports/REPRESENTATIVENESS_REVIEW.md`](reports/REPRESENTATIVENESS_REVIEW.md) |
 
-Build it with `make quality`.
+Build it with `python run.py quality`.
 
 ---
 
@@ -302,25 +323,36 @@ cd rural-hospital-distress
 
 # Python 3.11
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e .
+pip install -r requirements.txt && pip install -e .
 
-ruff check .  # lint
-make test     # 134 with data built; 92 passed / 22 skipped on a fresh clone
-make all      # data -> features -> train -> evaluate -> explain -> dashboard -> sensitivity
+ruff check .          # lint
+python run.py test    # 156 with data built; 134 passed / 22 skipped on a fresh clone
+python run.py all     # data -> features -> train -> evaluate -> explain -> dashboard -> sensitivity
 ```
 
-Individual stages: `make data`, `make features`, `make train`, `make evaluate`,
-`make explain`, `make dashboard`, `make sensitivity`. Fixed `SEED = 42`, pinned
-`requirements-lock.txt`, cached idempotent downloads.
+`run.py` is a dependency-ordered task runner with no third-party dependencies, so the
+pipeline runs identically on Windows, macOS, and Linux. `python run.py --list` prints
+every target; `--dry-run` prints the commands without executing them. The `Makefile` is
+kept as a thin alias for the same targets, so `make all` and `python run.py all` do the
+same work on platforms that have GNU make. Windows does not, which is why `run.py` is
+the documented path.
+
+Individual stages: `python run.py data`, `features`, `train`, `evaluate`, `explain`,
+`dashboard`, `sensitivity`. Fixed `SEED = 42`, pinned requirements, cached idempotent
+downloads.
+
+Install from `requirements.txt`, not `requirements-lock.txt`. Both are fully pinned, but
+the lockfile does not yet capture the complete transitive closure (see the regeneration
+note at the top of that file).
 
 **On the test count.** Three numbers, all measured, and they differ for reasons worth
 stating rather than hiding:
 
 | Environment | Result |
 |---|---|
-| Full install + built data (`pip install -e .` then `make data`) | **134 passed** |
-| Full install, fresh clone, no data | 111 passed, 3 skipped |
-| **CI** — lightweight stack, fresh clone, no data | **92 passed, 22 skipped** |
+| Full install + built data (`pip install -e .` then `python run.py data`) | **156 passed** |
+| Full install, fresh clone, no data | 134 passed, 22 skipped |
+| **CI** — lightweight stack, fresh clone, no data | **114 passed, 22 skipped** |
 
 Two independent things shrink the number, and neither is a failure:
 
@@ -329,14 +361,14 @@ Two independent things shrink the number, and neither is a failure:
    `tests/test_quality_modeling.py` (21 tests) is skipped at the module level by
    `pytest.importorskip("xgboost")` and is never collected there.
 2. **No data in a fresh clone.** `data/` is gitignored — the HCRIS panel is multi-GB and
-   regenerable. The 19 tests that read the built crosswalk, quality panel, or trained
+   regenerable. The 21 tests that read the built crosswalk, quality panel, or trained
    model bundles skip themselves and say so. Run `-ra` (CI does) and every skip prints
    its reason.
 
-So a green CI run reads `92 passed, 22 skipped`, and every one of those 22 skips names
-the artifact it wants. To see all 134, build the data first.
+So a green CI run reads `114 passed, 22 skipped`, and every one of those 22 skips names
+the artifact it wants. To see all 156, build the data first.
 
-The `tests-134` badge is a static shields.io image — nothing derives it from a run, so
+The `tests-156` badge is a static shields.io image — nothing derives it from a run, so
 treat it as a claim to verify rather than as evidence. The CI badge beside it is live.
 
 ---
@@ -347,10 +379,12 @@ treat it as a claim to verify rather than as evidence. The CI badge beside it is
 src/        Library code
   data/ features/ modeling/ evaluation/ interpretability/ scoring/   closure model
   profiles/                                                          CAH quality study
-scripts/    Pipeline entry points (run via make targets)
+run.py      Cross-platform task runner (`python run.py --list`)
+scripts/    Pipeline entry points (run via run.py targets)
 notebooks/  Intentionally no notebooks — see notebooks/README.md for why
-tests/      134 tests (data-dependent ones skip on a fresh clone), including the
-            leakage, temporal-boundary, and calibration checks
+tests/      156 tests (data-dependent ones skip on a fresh clone), including the
+            leakage, temporal-boundary, calibration, in-sample-fit, and
+            task-runner checks
 reports/    Paper, model card, executive brief, figures, hold-out and sensitivity results
   quality/ profiles/                                                 CAH quality study
 docs/       Static dashboard served by GitHub Pages
@@ -375,7 +409,7 @@ Both public. No PII beyond public records.
 
 The report is keyed by CMS Certification Number (CCN), a public identifier. The
 per-hospital-year prediction CSVs are **not** committed — they are regenerable via
-`make evaluate` and are excluded by `.gitignore`, so the only scores a visitor sees are
+`python run.py evaluate` and are excluded by `.gitignore`, so the only scores a visitor sees are
 the ones rendered in `docs/index.html`.
 
 All scores are historical study outputs covering 1997-2021 and are published for
