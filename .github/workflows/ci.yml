@@ -6,30 +6,156 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Set up Python
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: ${{ matrix.python-version }}
           cache: pip
+          cache-dependency-path: requirements-ci.txt
 
       - name: Install test dependencies
-        # Pinned in requirements-ci.txt rather than inline here, so the list has
-        # one home and cannot drift silently. See that file for why each entry
-        # is present.
+        # Pinned in requirements-ci.txt rather than inline, so the list has one
+        # home and cannot drift silently. It drifted once already: a transitive
+        # `requests` import and pandas' openpyxl engine were missing, and CI was
+        # red from the first commit because collection failed before any test ran.
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements-ci.txt
 
-      - name: Lint (ruff)
+      - name: Lint
         run: ruff check .
 
-      - name: Run tests
-        # -ra surfaces the reason for every skip in the summary, so a test that
-        # silently stops running is visible rather than quietly absent.
+      - name: Tests
+        # -ra prints the reason for every skip. Roughly a fifth of this suite
+        # skips on a fresh checkout because data/ is gitignored and multi-GB;
+        # without -ra a test that stops running silently is indistinguishable
+        # from one that never existed.
         run: pytest -q -ra
+
+  findings-in-sync:
+    # reports/findings.json is the single source for every number published in
+    # the README, the static report, and the Streamlit app. If it is stale, all
+    # three drift together and nothing catches it. This job proves it parses,
+    # covers the models it claims to, and is internally consistent.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: findings.json is valid and self-consistent
+        run: |
+          python - <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          d = json.loads(Path("reports/findings.json").read_text(encoding="utf-8"))
+          errs = []
+
+          if d.get("schema_version") != 1:
+              errs.append(f"unexpected schema_version {d.get('schema_version')}")
+
+          models = d.get("models", {})
+          if not models:
+              errs.append("no models recorded")
+
+          for key, m in models.items():
+              base = m["base_rate"]
+              if abs(base - m["n_positive"] / m["n_rows"]) > 1e-9:
+                  errs.append(f"{key}: base_rate does not equal n_positive/n_rows")
+              if len(m["positives"]) != m["n_positive"]:
+                  errs.append(
+                      f"{key}: {len(m['positives'])} positives listed but "
+                      f"n_positive={m['n_positive']}")
+              for kind in ("raw", "calibrated"):
+                  h = m["holdout"][kind]
+                  if abs(h["lift"] - h["pr_auc"] / base) > 1e-6:
+                      errs.append(f"{key}/{kind}: lift does not equal pr_auc/base_rate")
+                  if not 0.0 <= h["auroc"] <= 1.0:
+                      errs.append(f"{key}/{kind}: AUROC {h['auroc']} out of range")
+
+          cohorts = {c["window"]: c for c in d.get("cohorts", [])}
+          if {"1997-2018", "2019-2021", "1997-2021"} <= set(cohorts):
+              a, b, full = (cohorts["1997-2018"], cohorts["2019-2021"],
+                            cohorts["1997-2021"])
+              if a["rows"] + b["rows"] != full["rows"]:
+                  errs.append("cohort rows do not sum to the full panel")
+              if a["events"] + b["events"] != full["events"]:
+                  errs.append("cohort events do not sum to the full panel")
+
+          if errs:
+              print("findings.json failed validation:", *errs, sep="\n  - ")
+              sys.exit(1)
+          print(f"findings.json ok — {len(models)} models, {len(cohorts)} cohorts")
+          PY
+
+  dashboard-renders:
+    # The Streamlit app is the public face of this project. A runtime error in
+    # a section nobody clicked during development would only surface for a
+    # visitor. AppTest executes every section headlessly and fails on any
+    # exception.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-streamlit.txt
+
+      - run: pip install -r requirements-streamlit.txt
+
+      - name: Every dashboard section renders without error
+        run: |
+          python - <<'PY'
+          import sys
+          from streamlit.testing.v1 import AppTest
+
+          SECTIONS = ["Overview", "The calibration defect", "Hold-out performance",
+                      "Where the closures ranked", "Score distributions",
+                      "Method & limits"]
+          failures = []
+          for section in SECTIONS:
+              at = AppTest.from_file("streamlit_app.py", default_timeout=120).run()
+              at.sidebar.radio[0].set_value(section).run()
+              if at.exception:
+                  failures.append(f"{section}: {at.exception[0].message}")
+                  print(f"FAIL  {section}")
+              else:
+                  print(f"ok    {section}")
+
+          # Sweep every model on the sections that index per-model data.
+          at = AppTest.from_file("streamlit_app.py", default_timeout=120).run()
+          model_keys = at.sidebar.selectbox[0].options
+          for section in ["Hold-out performance", "Where the closures ranked",
+                          "Score distributions"]:
+              for key in model_keys:
+                  at = AppTest.from_file("streamlit_app.py", default_timeout=120).run()
+                  at.sidebar.radio[0].set_value(section).run()
+                  at.sidebar.selectbox[0].set_value(key).run()
+                  if at.exception:
+                      failures.append(f"{section}/{key}: {at.exception[0].message}")
+                      print(f"FAIL  {section} / {key}")
+                  else:
+                      print(f"ok    {section} / {key}")
+
+          if failures:
+              print("\nDashboard render failures:", *failures, sep="\n  - ")
+              sys.exit(1)
+          print("\nall sections render")
+          PY

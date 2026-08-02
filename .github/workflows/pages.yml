@@ -1,0 +1,77 @@
+name: Deploy Pages
+
+# Publishes docs/ to GitHub Pages via Actions rather than the branch-and-folder
+# setting. Two reasons:
+#   1. The branch setting is a manual toggle that is easy to forget. This repo
+#      shipped with a README linking to a Pages URL that 404'd because nobody
+#      had flipped it.
+#   2. Actions deployment leaves an audit trail — you can see which commit is
+#      live, and a failed deploy is visible instead of silent.
+#
+# One-time setup: Settings -> Pages -> Source -> "GitHub Actions".
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+# Read the repo, write the Pages deployment, mint the OIDC token it needs.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never run two deploys at once; let a newer commit supersede an in-flight one
+# rather than queueing behind it. Do not cancel a deploy already in progress.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Every local reference in docs/ must resolve
+        # A broken image path renders as a broken icon on the public site and
+        # is invisible in local testing, where the file usually still exists.
+        run: |
+          python - <<'PY'
+          import re, sys
+          from pathlib import Path
+          docs = Path("docs")
+          html = (docs / "index.html").read_text(encoding="utf-8")
+          refs = re.findall(r'(?:src|href)="([^"]+)"', html)
+          local = [r for r in refs
+                   if not r.startswith(("http", "#", "data:", "mailto:"))]
+          missing = [r for r in local if not (docs / r).exists()]
+          print(f"{len(local)} local references checked")
+          if missing:
+              print("BROKEN:", *missing, sep="\n  ")
+              sys.exit(1)
+          print("all resolve")
+          PY
+
+      - name: docs/.nojekyll must exist
+        # Without it, Pages runs Jekyll and silently drops any path beginning
+        # with an underscore.
+        run: test -f docs/.nojekyll || { echo "missing docs/.nojekyll"; exit 1; }
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: deployment
+        uses: actions/deploy-pages@v4

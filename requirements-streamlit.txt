@@ -1,0 +1,12 @@
+# Dependencies for streamlit_app.py, deployed to Streamlit Community Cloud.
+#
+# Deliberately tiny. The app reads reports/findings.json and nothing else — no
+# HCRIS panel, no trained models, no network calls — so it needs neither the
+# heavy modelling stack nor any of the project's own source modules.
+#
+# That constraint is the point: the deployed dashboard cannot silently drift
+# from the committed findings, because there is nothing else for it to read.
+
+streamlit>=1.36
+pandas>=2.1
+altair>=5.0
