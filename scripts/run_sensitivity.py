@@ -41,7 +41,10 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import config
-from src.modeling.calibration import Calibrator
+from src.modeling.calibration import (
+    assert_calibration_not_degenerate,
+    fit_calibrator_out_of_fold,
+)
 from src.modeling.data_prep import (
     LOGISTIC_FEATURES,
     TREE_FEATURES,
@@ -248,21 +251,37 @@ def run_experiment(
         y = clf_cv["target_close_within_k"].values.astype(int)
         spw = (y == 0).sum() / max(1, y.sum())
 
-        if name == "xgboost":
-            model = build_xgboost(best_params, seed=SEED, scale_pos_weight=spw)
-        elif name == "penalized_logistic":
-            model = build_penalized_logistic(best_params, seed=SEED)
-        elif name == "discrete_hazard":
-            model = build_discrete_hazard(best_params, seed=SEED)
-        else:
-            raise ValueError(name)
+        def _factory(nm=name, bp=best_params, w=spw):
+            if nm == "xgboost":
+                return build_xgboost(bp, seed=SEED, scale_pos_weight=w)
+            if nm == "penalized_logistic":
+                return build_penalized_logistic(bp, seed=SEED)
+            if nm == "discrete_hazard":
+                return build_discrete_hazard(bp, seed=SEED)
+            raise ValueError(nm)
 
+        model = _factory()
         model.fit(X, y)
 
-        # Calibrate
-        y_train_pred = model.predict_proba(X)[:, 1]
-        cal = Calibrator(method=CALIBRATION_METHOD)
-        cal.fit(y, y_train_pred)
+        # Calibrate on OUT-OF-FOLD predictions, never on in-sample ones.
+        #
+        # This script previously did `cal.fit(y, model.predict_proba(X)[:, 1])`,
+        # the same in-sample fit that collapsed the isotonic map in the primary
+        # pipeline and drove hold-out AUROC to exactly 0.50. The main pipeline
+        # was fixed first and this sensitivity path was missed, so every number
+        # it produced before this change carries the defect. The guard below
+        # fails the run rather than letting that recur silently.
+        cal, cal_diag = fit_calibrator_out_of_fold(
+            X, y, folds, _factory,
+            method=CALIBRATION_METHOD,
+            context=f"{name} sensitivity model",
+        )
+        log.info("  %s calibration diagnostics: %s", name, cal_diag)
+        assert_calibration_not_degenerate(
+            model.predict_proba(X)[:, 1],
+            cal.transform(model.predict_proba(X)[:, 1]),
+            context=f"{name} sensitivity model (train rows)",
+        )
 
         # Score holdout
         ho_with_yr = _add_year_intercepts(clf_holdout)

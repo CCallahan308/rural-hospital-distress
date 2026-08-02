@@ -43,7 +43,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src import config
 from src.modeling.calibration import (
-    Calibrator,
     assert_calibration_not_degenerate,
     fit_calibrator_out_of_fold,
     make_inner_temporal_folds,
@@ -241,6 +240,9 @@ def evaluate_models(
     all_rows: list[dict] = []
     all_predictions: dict[str, list] = {}
     all_reliability: dict[str, list] = {}
+    # (model, fold_id, reason) for folds excluded from the CV summary. Reported
+    # rather than dropped quietly, so a fold count below len(folds) is explained.
+    dropped_folds: list[tuple[str, int, str]] = []
 
     for model_name, cfg in model_configs.items():
         log.info("--- Evaluating %s ---", model_name)
@@ -284,21 +286,39 @@ def evaluate_models(
             # own in-sample predictions — degenerates isotonic regression into
             # a near-constant step function for strong learners, which flattens
             # the ranking on unseen rows. See src/modeling/calibration.py.
+            # There is deliberately no in-sample fallback. An earlier version of
+            # this block fell back to `calibrator.fit(y_train,
+            # model.predict_proba(X_train)[:, 1])` when the inner split could not
+            # be built. That fallback *is* the defect this pipeline exists to
+            # catch: it silently reintroduces the collapsed isotonic map on
+            # exactly the folds that are least able to reveal it. A fold that
+            # cannot be calibrated out-of-fold is dropped and named instead.
             inner = make_inner_temporal_folds(
                 train_df["ayear"].values, n_folds=3, min_train_years=5)
-            if inner:
+            if not inner:
+                reason = (f"training window {fold.train_years[0]}-"
+                          f"{fold.train_years[1]} has too few distinct years to "
+                          f"build an inner calibration split")
+                log.warning("  Fold %d dropped: %s.", fold.fold_id, reason)
+                dropped_folds.append((model_name, fold.fold_id, reason))
+                continue
+
+            try:
                 calibrator, _ = fit_calibrator_out_of_fold(
                     X_train, y_train, inner,
                     lambda p=best_params, w=spw: cfg["builder"](p, w),
                     method=CALIBRATION_METHOD,
                     context=f"{model_name} fold {fold.fold_id}",
                 )
-            else:
-                log.warning("  Fold %d: too few years for inner calibration "
-                            "split; falling back to in-sample fit.",
-                            fold.fold_id)
-                calibrator = Calibrator(method=CALIBRATION_METHOD)
-                calibrator.fit(y_train, model.predict_proba(X_train)[:, 1])
+            except ValueError as exc:
+                # Raised when every inner fold is unusable, which happens when
+                # the early years of the panel hold too few positives for any
+                # inner training window to contain one.
+                reason = f"no usable inner calibration folds ({exc})"
+                log.warning("  Fold %d dropped: %s.", fold.fold_id, reason)
+                dropped_folds.append((model_name, fold.fold_id, reason))
+                continue
+
             y_prob_cal = calibrator.transform(y_prob_raw)
 
             # Warn (do not raise) inside CV: an early fold with 2-3 positives
@@ -365,10 +385,29 @@ def evaluate_models(
                 "y_prob_calibrated": y_prob_cal,
             })
 
+    if dropped_folds:
+        log.warning("%d model-fold combination(s) dropped for lack of a usable "
+                    "out-of-fold calibration set:", len(dropped_folds))
+        for model_name, fold_id, reason in dropped_folds:
+            log.warning("  %s fold %d: %s.", model_name, fold_id, reason)
+        pd.DataFrame(dropped_folds,
+                     columns=["model", "fold_id", "reason"]).to_csv(
+            REPORTS_DIR / "temporal_cv_dropped_folds.csv", index=False)
+        log.warning("Recorded in %s. Every CV metric below is computed over the "
+                    "remaining folds only.",
+                    REPORTS_DIR / "temporal_cv_dropped_folds.csv")
+
+    if not all_rows:
+        raise RuntimeError(
+            "No fold produced a result. Every fold was either short of positives "
+            "or could not be calibrated out-of-fold, so there is nothing to "
+            "report. See the warnings above.")
+
     results_df = pd.DataFrame(all_rows)
     results_df.to_csv(REPORTS_DIR / "temporal_cv_results.csv", index=False)
-    log.info("Saved temporal CV results: %s",
-             REPORTS_DIR / "temporal_cv_results.csv")
+    log.info("Saved temporal CV results: %s (%d rows across %d folds)",
+             REPORTS_DIR / "temporal_cv_results.csv", len(results_df),
+             results_df["fold_id"].nunique())
 
     for model_name, preds in all_predictions.items():
         if preds:
