@@ -319,13 +319,18 @@ elif section == "Score distributions":
     hist = pd.DataFrame({
         "lo": h["edges"][:-1], "hi": h["edges"][1:], "count": h["counts"]})
     hist["pct"] = hist["lo"] * 100
+    hist["pct_hi"] = hist["hi"] * 100
 
+    # symlog, not log: most bins hold zero hospital-years, and a log scale
+    # cannot include 0 in its domain, so Vega-Lite silently draws no marks.
+    # symlog is linear through zero and logarithmic beyond 1.
     st.altair_chart(
         alt.Chart(hist).mark_bar(color=ACCENT).encode(
-            x=alt.X("pct:Q", title="Predicted risk (%)"),
+            x=alt.X("pct:Q", bin="binned", title="Predicted risk (%)"),
+            x2="pct_hi:Q",
             y=alt.Y("count:Q", title="Hospital-years",
-                    scale=alt.Scale(type="log" if log_scale else "linear",
-                                    clamp=True)),
+                    scale=alt.Scale(type="symlog" if log_scale else "linear",
+                                    domainMin=0)),
             tooltip=["lo", "hi", "count"],
         ).properties(height=300),
         width='stretch')

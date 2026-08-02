@@ -1,0 +1,10 @@
+# Pin the editorial light theme the app's CSS is designed for.
+# Without this, Streamlit follows the viewer's OS preference and the
+# hardcoded ink (#191813) metric values disappear on a dark background.
+[theme]
+base = "light"
+primaryColor = "#385E8A"
+backgroundColor = "#FBF9F4"
+secondaryBackgroundColor = "#F1EEE6"
+textColor = "#191813"
+font = "serif"
