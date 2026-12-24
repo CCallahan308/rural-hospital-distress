@@ -424,3 +424,9 @@ described at the top, and the re-run has not yet replaced it. See the
 
 [MIT](LICENSE). The data remains the property of its public sources (CMS, UNC Sheps Center,
 sacarny.com).
+
+<!-- CODEGRAPH_START -->
+## CodeGraph for AI coding agents
+
+This repo is set up for [CodeGraph](https://github.com/colbymchenry/codegraph), a local code graph that Claude Code queries through MCP instead of running many searches and file reads. Once per machine run `npm i -g @colbymchenry/codegraph` and `codegraph telemetry off`, then `codegraph init` in this repo. The index stays in `.codegraph/`, which git ignores. `.mcp.json` starts the server with telemetry off.
+<!-- CODEGRAPH_END -->
