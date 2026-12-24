@@ -100,3 +100,6 @@ CLAUDE.md
 
 # Local mirror of the Pages report; docs/index.html is the published one
 /reports/scoring_dashboard.html
+
+# CodeGraph local index (rebuilt per machine with `codegraph init`)
+.codegraph/
