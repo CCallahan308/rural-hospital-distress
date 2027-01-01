@@ -37,6 +37,7 @@ from src.interpretability.explain import (
     reconcile_with_literature,
 )
 from src.modeling.data_prep import compute_tenure, filter_modelable, load_panel
+from src.modeling.temporal_cv import last_train_year
 from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -49,6 +50,7 @@ MODELS_DIR = PROJECT_ROOT / "models"
 REPORTS_DIR = PROJECT_ROOT / "reports" / "modeling"
 FIGURES_DIR = REPORTS_DIR / "figures"
 HOLDOUT_START_YEAR = 2019
+LAST_TRAIN_YEAR = last_train_year(HOLDOUT_START_YEAR)
 
 set_global_seed(config.SEED)
 
@@ -95,7 +97,7 @@ def run_shap_analysis(
     ax.set_yticklabels(top_features[::-1], fontsize=9)
     ax.set_xlabel("Mean |SHAP value|")
     ax.set_title("Global Feature Importance (SHAP) — XGBoost Holdout Model\n"
-                 "Trained on <=2018 data")
+                 f"Trained on <={LAST_TRAIN_YEAR} data")
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / "shap_summary.png", dpi=150)
     plt.close()
@@ -136,7 +138,7 @@ def run_coefficient_analysis(
     ax.set_yticklabels([f for f, _ in sorted_imp[:top_n]][::-1], fontsize=9)
     ax.set_xlabel("Normalised |coefficient|")
     ax.set_title(f"Coefficient Importance — {model_name}\n"
-                 f"Trained on <=2018 data")
+                 f"Trained on <={LAST_TRAIN_YEAR} data")
     plt.tight_layout()
     plt.savefig(FIGURES_DIR / f"coef_importance_{model_name}.png", dpi=150)
     plt.close()
@@ -256,13 +258,11 @@ def generate_report(
     lines.append("- **Net patient revenue / size** — protective volume effect")
     lines.append("  (Malone 2024: AME=-3.50pp, p<0.001)")
     lines.append("- **Occupancy rate** — utilisation driver (Holmes 2017)")
-    lines.append("- **Payer mix** — government-payer share affects revenue pressure")
-    lines.append("  (Malone 2024: Medicare outpatient mix AME=-0.89pp)")
     lines.append("- **Cost structure** — the fixed-to-total cost ratio proxy is consistent")
     lines.append("  with Karim, Thompson & Holmes 2026")
     lines.append("")
     lines.append("**Where the model departs from the literature:** the absolute signal")
-    lines.append("strength is modest (XGBoost PR-AUC ~0.05 vs 0.0015 base rate, ~27x lift),")
+    lines.append(f"strength is modest ({_holdout_strength()}),")
     lines.append("suggesting that financial-cost-report features alone capture only part of")
     lines.append("the closure-risk signal. Market/contextual factors (poverty rates,")
     lines.append("distance to referral centres, system affiliation) — available to Malone")
@@ -279,6 +279,16 @@ def generate_report(
     return report_text
 
 
+def _holdout_strength() -> str:
+    """XGBoost's hold-out PR-AUC against its base rate, from the evaluate step."""
+    path = REPORTS_DIR / "holdout_results.csv"
+    if not path.exists():
+        return "see holdout_evaluation_report.md"
+    r = pd.read_csv(path).set_index("model").loc["xgboost"]
+    return (f"XGBoost hold-out PR-AUC {r['holdout_pr_auc']:.3f} vs a base rate of "
+            f"{r['base_rate']:.4f}, {r['lift_over_base']:.1f}x lift")
+
+
 def main() -> None:
     log.info("=" * 70)
     log.info("PHASE 6 — INTERPRETABILITY")
@@ -288,7 +298,7 @@ def main() -> None:
     df = load_panel()
     df = compute_tenure(df)
     clf_df = filter_modelable(df, require_label=True)
-    clf_cv = clf_df[clf_df["ayear"] < HOLDOUT_START_YEAR].copy()
+    clf_cv = clf_df[clf_df["ayear"] <= LAST_TRAIN_YEAR].copy()
 
     # For discrete_hazard, add year intercepts
     cv_with_yr = _add_year_intercepts(clf_cv)

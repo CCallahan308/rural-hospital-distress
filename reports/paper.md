@@ -1,6 +1,10 @@
 # Predicting Rural Hospital Closure Risk: A Temporal-Validation Study Using Public CMS Cost-Report Data
 
-**Master's ML Capstone: June 2026**
+**Master's ML Capstone: June 2026. Revised January 2027.**
+
+*Revision note: earlier versions attached many closures to the wrong hospital and used a
+defective calibrator. All results below are recomputed. The earlier conclusion, a hold-out
+failure caused by COVID-19, is withdrawn.*
 
 ---
 
@@ -13,17 +17,15 @@ Healthcare Cost Report Information System (HCRIS) financial data. Three model
 architectures, discrete-time hazard (survival), XGBoost (non-linear), and
 L2-penalized logistic (linear benchmark), are trained under a strict
 forward-chaining temporal cross-validation protocol with leakage-safe
-preprocessing and evaluated on a one-time temporal hold-out (2019-2021).
-In cross-validation, XGBoost achieves PR-AUC 0.131 (80x lift over the 0.16%
-base rate), with operating margin and occupancy rate as the top SHAP drivers
-consistent with the published literature. However, on the held-out period,
-all models fail to generalize: no model identifies any of the 6 true
-positives, and XGBoost collapses to chance-level AUROC. We attribute this
-divergence to COVID-era distribution shift, the extremely low base rate
-(0.05%), and the absence of market/contextual features available to prior
-work. We discuss the methodological contributions (leakage-safe pipeline,
-fairness slicing, decision-curve analysis) and the honest data-ceiling
-finding.
+preprocessing and evaluated on a temporal hold-out (2019-2021).
+In cross-validation, XGBoost achieves PR-AUC 0.043 (13x the 0.34% training base
+rate). On the hold-out (11,838 hospital-years, 33 positives, 0.28% base rate) the
+three models reach raw AUROC 0.82 to 0.83 and PR-AUC 0.012 to 0.016, and place 10
+to 13 of the 33 positives in the riskiest 10%. Occupancy rate and operating margin
+are the top SHAP drivers. Calibrated probabilities are 1.8 to 3.3 times too high on
+average. The models rank closures better than chance but are not precise enough to
+identify individual hospitals. A pre-pandemic hold-out gives similar AUROC, so the
+data does not support a COVID-specific failure.
 
 ---
 
@@ -49,8 +51,8 @@ contribute:
    forward-chaining CV, and train-only preprocessing.
 2. A **three-model comparison** (survival, tree-based, linear) with isotonic
    calibration and PR-AUC as the primary metric.
-3. An **honest held-out evaluation** that reveals generalization failure and
-   documents the data ceiling.
+3. A **held-out evaluation** with its precision, its limits, and the two defects
+   that invalidated earlier versions.
 4. **Fairness/equity slicing** and **decision-curve analysis** framing the
    operational implications.
 
@@ -95,18 +97,27 @@ AUROC, which inflates at very low base rates).
   sacarny.com [HCRIS processed files].
 - **UNC Sheps Center**: Rural Hospital Closures database (~200
   closures/conversions since 2005), providing closure year and type.
+- **CMS Provider of Services file**: name, city, and state of each CCN, including
+  closed hospitals.
 
 ### 3.2 Entity Resolution
 
-Sheps (name + state) was matched to HCRIS (CCN) via a tiered fuzzy-matching
-pipeline using rapidfuzz (threshold 85+), with manual review for low-confidence
-matches. See `DECISIONS.md` and `reports/crosswalk/` for full provenance.
+The Sheps list has names, cities, and states but no CCN. A candidate CCN must be in
+the closure's state and city according to the Provider of Services file, and its last
+cost report must fall near the closure year. Candidates are ranked by name similarity
+(rapidfuzz), by years between closure and last report, and by beds. Of 198 closures,
+181 are matched by this rule, 5 by documented review, and 12 are left unmatched with a
+reason. The build fails if a match is in another city or a CCN is used twice.
+
+Earlier versions matched on name and state plus a hand-entered list. Of the 194 CCNs
+assigned that way, 123 belong to a hospital in the closure's city. See `DECISIONS.md`.
 
 ### 3.3 Panel Construction
 
 - **Prediction points**: Hospital-year rows where the hospital is open and
   has at least 2 prior years of settled cost-report data.
-- **Target**: Binary: hospital closes or converts within t+1..t+2 (K=2).
+- **Target**: Binary: hospital closes or converts within t+1..t+2 (K=2). A closed
+  hospital's rows are labelled even though it files no later reports.
 - **Feature lag**: t-1: features for year t use only financial data settled
   through t-1, preventing settlement-lag leakage. Unsettled reports
   (flag_short/flag_long) are blanked before shifting.
@@ -117,14 +128,18 @@ matches. See `DECISIONS.md` and `reports/crosswalk/` for full provenance.
 
 | Split | Years | Rows | Positives | Base rate |
 |-------|-------|------|-----------|-----------|
-| CV (train+val) | 1997-2018 | 78,152 | 127 | 0.1625% |
-| Hold-out | 2019-2021 | 11,760 | 6 | 0.0510% |
-| **Total modelable** | 1997-2021 | **89,912** | **133** | **0.1479%** |
+| CV (train+val) | 1998-2017 | 74,172 | 249 | 0.3357% |
+| Left out | 2018 | 3,979 | 27 | 0.6786% |
+| Hold-out | 2019-2021 | 11,838 | 33 | 0.2788% |
+| **Total modelable** | 1998-2021 | **89,989** | **309** | **0.3434%** |
+
+2018 is left out because its two-year outcome includes closures in 2019 and 2020,
+which are also outcomes of hold-out rows.
 
 The original plan reserved 2022+ as a hold-out, but under K=2 the window
 requires outcomes through 2024; data ends at 2023, yielding zero labelable
 rows. We therefore carve 2019-2021 and re-select all hyperparameters on
-≤2018 folds (see `DECISIONS.md`).
+≤2017 folds (see `DECISIONS.md`).
 
 ---
 
@@ -150,10 +165,10 @@ All transformations are fit on the training fold only:
 
 ### 4.3 Temporal Cross-Validation
 
-Forward-chaining expanding window: 7 folds with a 6-year warm-up and 2-year
-validation window. Fold 0 trains on 1998-2003 and validates on 2004-2005;
-Fold 6 trains on 1998-2015 and validates on 2016-2017. No fold's training
-data overlaps the hold-out (asserted programmatically).
+Forward-chaining expanding window with a 6-year warm-up and 2-year validation
+windows. Each fold's training ends two years before its first validation year, so no
+closure is an outcome on both sides. No fold's training data overlaps the hold-out
+(asserted programmatically).
 
 ### 4.4 Models
 
@@ -164,9 +179,8 @@ data overlaps the hold-out (asserted programmatically).
 | L2-penalized logistic | Logistic regression (L2, lbfgs) | C ∈ [0.001, 100] (log-uniform) |
 
 XGBoost uses `scale_pos_weight` to address imbalance. All models are
-calibrated with isotonic regression on training predictions. A LightGBM
-variant was tuned on the same folds during development (best CV PR-AUC 0.084
-vs 0.119 for XGBoost) and was not carried forward to hold-out evaluation; its
+calibrated with isotonic regression on out-of-fold predictions. A LightGBM
+variant was tuned during development, on the old labels, and was not carried forward to hold-out evaluation; its
 CV artifacts remain in `reports/modeling/` for completeness (see DECISIONS.md
 on deferring secondary tree models).
 
@@ -177,12 +191,8 @@ tractability. See `DECISIONS.md`.
 
 **Note on estimator identity**: The discrete-time hazard and the L2-penalized
 logistic share the same estimator family (both are L2 logistic regression);
-the hazard model adds year-specific intercepts. In the cross-validation folds
-they produce identical per-fold metrics, and the Optuna best objective is the
-same for both (0.01864). They diverge only at the hold-out, where the year
-intercepts shift the hazard model's baseline (AUROC 0.6833 vs 0.7050). The
-"survival" framing is therefore a presentation of the linear model, not a
-distinct architecture.
+the hazard model adds year-specific intercepts. The "survival" framing is therefore a
+presentation of the linear model, not a distinct architecture.
 
 ### 4.5 Metrics
 
@@ -192,64 +202,58 @@ Base rate is stated alongside every metric.
 
 ### 4.6 Hyperparameter Search
 
-Optuna TPE sampler, 15 trials per model, optimizing mean PR-AUC across 7
+Optuna TPE sampler, 15 trials per model, optimizing mean PR-AUC across the
 temporal folds. The hold-out never influenced hyperparameter selection.
 
 ---
 
 ## 5. Results
 
-### 5.1 Temporal Cross-Validation (≤2018)
+### 5.1 Temporal Cross-Validation (≤2017)
 
-| Model | CV PR-AUC | Base rate | Lift |
+| Model | CV PR-AUC | Training base rate | Lift |
 |-------|-----------|-----------|------|
-| **XGBoost** | **0.1313** | 0.001625 | **80.8x** [^cv-footnote] |
-| L2-penalized logistic | 0.0365 | 0.001625 | 22.5x |
-| Discrete-time hazard | 0.0218 | 0.001625 | 13.4x |
+| **XGBoost** | **0.0432** | 0.003357 | **12.9x** |
+| Discrete-time hazard | 0.0266 | 0.003357 | 7.9x |
+| L2-penalized logistic | 0.0263 | 0.003357 | 7.8x |
 
-XGBoost substantially outperforms the linear models in CV, suggesting
-non-linear feature interactions carry predictive signal. Best XGBoost
-hyperparameters: 340 trees, depth 8, learning rate 0.176, strong
-regularization (alpha=3.6, lambda=6.1, gamma=3.0).
+These are means over folds for the best of 15 trials, on raw scores. Best XGBoost
+hyperparameters: 259 trees, depth 8, learning rate 0.0072, with regularization
+(alpha=1.9, lambda=2.7, gamma=4.1).
 
-[^cv-footnote]: The calibrated mean across all nine development folds
-(including the 2020 to 2021 fold) is 0.0514; the raw nine-fold mean is
-0.1146. We headline the seven-fold (through 2018) figure because all
-hyperparameters were selected on those folds.
+### 5.2 Held-Out Evaluation (2019-2021)
 
-### 5.2 Held-Out Evaluation (2019-2021, one-time)
+| Model | Scores | PR-AUC | Lift | AUROC | Positives in top 10% |
+|-------|--------|--------|------|-------|----------------------|
+| XGBoost | raw | 0.0160 | 5.7x | 0.8216 | 10/33 |
+| | calibrated | 0.0091 | 3.3x | 0.8037 | - |
+| L2-penalized logistic | raw | 0.0119 | 4.3x | 0.8281 | 12/33 |
+| | calibrated | 0.0090 | 3.2x | 0.8272 | - |
+| Discrete-time hazard | raw | 0.0122 | 4.4x | 0.8223 | 13/33 |
+| | calibrated | 0.0064 | 2.3x | 0.7728 | - |
 
-| Model | Holdout PR-AUC | Holdout AUROC | Brier | Sensitivity (any threshold) |
-|-------|---------------|---------------|-------|----------------------------|
-| Discrete-time hazard | 0.0011 | 0.6833 | 0.000530 | 0/6 |
-| XGBoost | 0.0005 | 0.5000 | 0.000516 | 0/6 |
-| L2-penalized logistic | 0.0009 | 0.7050 | 0.000569 | 0/6 |
+Resampling hospitals gives 95% ranges for raw AUROC of 0.77 to 0.88 (XGBoost), 0.77
+to 0.88 (logistic), and 0.75 to 0.88 (hazard). The models cannot be told apart.
+Calibration ties scores into 12 to 23 values, which costs ranking precision, and the
+average calibrated probability is 1.8 to 3.3 times the observed rate.
 
-**No model identified any of the 6 true positives at any operational
-threshold.** XGBoost, the strongest CV performer, collapsed to random
-(AUROC = 0.50). The linear models retained modest ranking ability
-(AUROC ≈ 0.68-0.71) but their calibrated probabilities were too low to
-trigger any flags.
+The hold-out was first scored with the old labels. The corrected labels were scored
+after that, and the decision to leave 2018 out of training was made in between. It is
+therefore not a strictly one-time evaluation.
 
-### 5.3 CV-to-Holdout Degradation
+### 5.3 From Cross-Validation to Hold-out
 
-| Model | CV PR-AUC | Holdout PR-AUC | Degradation |
-|-------|-----------|---------------|-------------|
-| XGBoost | 0.1313 | 0.0005 | 262x worse |
-| L2-penalized logistic | 0.0365 | 0.0009 | 40x worse |
-| Discrete-time hazard | 0.0218 | 0.0011 | 20x worse |
-
-This degradation is severe. We attribute it to: (1) COVID-19 distribution
-shift (CARES Act funding, telehealth waivers, census declines), (2) lower
-hold-out base rate (0.05% vs 0.16%), and (3) tiny positive count (6),
-making the PR-AUC estimate extremely high-variance.
+Lift is lower on the hold-out than in cross-validation for every model. Selecting the
+best of 15 trials on the same folds, drift over time, and chance can each contribute.
+This study does not separate them.
 
 ### 5.4 Literature Benchmark
 
 | Study | Model | Validation | Base rate | Metric | Result | Comparable? |
 |-------|-------|-----------|-----------|--------|--------|-------------|
-| This study | XGBoost | **Temporal** holdout | 0.05% | PR-AUC | 0.0005 | - |
-| This study | All models | Temporal CV (≤2018) | 0.16% | PR-AUC | 0.131 | - |
+| This study | XGBoost, raw | **Temporal** holdout | 0.28% | PR-AUC | 0.016 | - |
+| This study | All models, raw | **Temporal** holdout | 0.28% | AUROC | 0.82-0.83 | - |
+| This study | XGBoost | Temporal CV (≤2017) | 0.34% | PR-AUC | 0.043 | - |
 | Malone 2024 | Probit | **Random** split | 0.7% | AUROC | 0.87 | No |
 | Holmes 2017 | Probit (FDI) | Dev + val split | - | C-stat | 0.74 | Partially |
 
@@ -264,7 +268,7 @@ Fairness slices were computed by Census region (derived from CCN prefix),
 ownership category, bed-size tier, and payer-mix quartile. Full results:
 `reports/modeling/fairness_slices.csv`.
 
-**Limitation**: With only 6 positives in the hold-out, per-slice metrics
+**Limitation**: With only 33 positives in the hold-out, per-slice metrics
 are uninterpretable. The slicing framework is presented for methodology
 demonstration; no disparate-impact conclusions are drawn.
 
@@ -276,20 +280,20 @@ demonstration; no disparate-impact conclusions are drawn.
 
 Top 5 features by mean |SHAP|:
 
-1. **Operating margin** (1.50): core distress driver (Malone 2024: AME = −2.01pp)
-2. **Occupancy rate** (1.14): utilisation signal (Holmes 2017)
-3. **Discharges per bed** (1.12): throughput/efficiency proxy
-4. **Beds** (1.08): size/volume protective effect
-5. **Total discharges** (1.03): scale proxy
+1. **Occupancy rate**: utilisation signal (Holmes 2017)
+2. **Operating margin**: core distress driver (Malone 2024: AME = −2.01pp)
+3. **Net patient revenue**: size effect (Malone 2024: AME = −3.50pp)
+4. **Total expenses**: scale proxy
+5. **Total margin**: overall profitability
 
-All five align with the published rural-hospital distress literature. See
-`reports/modeling/interpretability_report.md` for full reconciliation.
+These drivers appear in the published rural-hospital distress literature. See
+`reports/modeling/interpretability_report.md` for the full ranking.
 
 ### 7.2 Coefficient Importance (Linear Models)
 
-Both the discrete-hazard and L2-penalized logistic models identify operating
-margin, expense ratio, and payer mix as the strongest coefficients,
-consistent with Malone (2024).
+Both the discrete-hazard and L2-penalized logistic models give the largest
+coefficients to occupancy rate and net patient revenue, followed by expense ratio and
+operating margin.
 
 ---
 
@@ -298,13 +302,10 @@ consistent with Malone (2024).
 1. **Data ceiling**: Financial cost-report features alone capture only part
    of the closure-risk signal. Market poverty, distance to referral centres,
    and system affiliation (used by Malone 2024) are absent.
-2. **Tiny positive count**: 133 total positives across 22 years. The model
-   cannot learn rare-event patterns reliably.
-3. **COVID confounding**: The hold-out period (2019-2021) coincides with the
-   pandemic, which fundamentally altered hospital financial dynamics.
-   **Sensitivity experiments confirm this**: on a pre-COVID holdout
-   (2017-2018), models partially recovered (best AUROC 0.73, XGBoost PR-AUC
-   0.07, 20x lift over base). See Section 8.1 for details.
+2. **Few positives**: 309 positive hospital-years in total and 33 in the hold-out.
+   The 12 unmatched closures may sit in the data as survivors.
+3. **Pandemic window**: The hold-out (2019-2021) overlaps the pandemic. Section 8.1
+   shows similar AUROC on a pre-pandemic window, but does not isolate its effect.
 4. **Proxy features**: Liquidity, rurality, and payer-mix are proxied from
    HCRIS fields, not measured directly.
 5. **Geographic proxy**: Census region is derived from CCN prefix, not from
@@ -315,44 +316,21 @@ consistent with Malone (2024).
 
 ---
 
-### 8.1 Sensitivity Experiments: Testing the COVID Hypothesis
-
-To distinguish "models are bad" from "COVID broke the feature-outcome
-linkage," we conducted two controlled experiments:
+### 8.1 Sensitivity Experiments
 
 | Experiment | Holdout | Positives | Base rate | Best AUROC | Best PR-AUC | Lift |
 |------------|---------|-----------|-----------|------------|-------------|------|
-| Baseline (K=2) | 2019-2021 | 6 | 0.000510 | 0.7050 | 0.0011 | 2.2x |
-| **Pre-COVID (K=2)** | 2017-2018 | 29 | 0.003661 | **0.7276** | **0.0715** | **19.5x** |
-| K=1 horizon | 2019-2022 | 14 | 0.000876 | 0.6909 | 0.0017 | 1.9x |
+| Baseline (K=2) | 2019-2021 | 33 | 0.002788 | 0.8272 | 0.0091 | 3.3x |
+| Pre-COVID (K=2) | 2017-2018 | 53 | 0.006649 | 0.8084 | 0.0339 | 5.1x |
+| K=1 horizon | 2019-2022 | 27 | 0.001681 | 0.8487 | 0.0067 | 4.0x |
 
-**Pre-COVID holdout (2017-2018):** Models trained on <=2016 data and scored
-on 2017-2018 (29 positives, 0.37% base rate). XGBoost PR-AUC jumped from
-0.0005 to 0.0715 (143x improvement). The penalized logistic achieved
-AUROC=0.73 with 4.8x lift at the top 5%. The models learned genuine
-pre-pandemic distress patterns, suggesting the financial-distress-to-closure
-linkage was intact. However, the pre-COVID holdout is also a strictly easier
-task than the COVID holdout: base rate 0.37% versus 0.05%, and 29 positives
-versus 6. Part of the apparent recovery reflects higher prevalence and more
-positives, not regime difference alone.
+Values are the best of three models per column, on calibrated scores. In the K=1 run
+the hazard model's calibration flattened its ranking, so that model is left out.
 
-**K=1 horizon (2019-2022):** Recomputed targets with K=1 (closes within 1
-year) to increase positive count and test shorter-horizon prediction. The
-holdout has 14 positives (vs 6 at K=2). Linear models retained modest
-ranking (AUROC 0.68-0.69) but XGBoost still collapsed (0.53). This supports
-the COVID distribution shift, rather than the prediction horizon, as a
-primary driver of holdout failure.
-
-**Conclusion:** The COVID-19 pandemic's fiscal interventions (CARES Act,
-Provider Relief Fund, PPP loans) artificially suppressed rural hospital
-closures during 2019-2021 while simultaneously distorting financial
-features. This constitutes a regime change that no model trained on
-pre-pandemic data could anticipate. The pre-COVID recovery is consistent
-with both the feature engineering and the modeling approach being sound.
-An alternative we cannot exclude is that the non-linear model overfit
-temporal structure rather than being broken by COVID specifically: XGBoost
-sits at exactly AUROC 0.50 on the holdout and near chance (0.4997) in the
-2020-2021 CV fold.
+AUROC is similar in all three windows. Lift is higher before the pandemic, but the
+windows also differ in base rate, number of closures, and training years. These
+experiments do not show that the pandemic broke the models, and they do not rule out
+a smaller effect.
 
 ---
 
@@ -360,41 +338,28 @@ sits at exactly AUROC 0.50 on the holdout and near chance (0.4997) in the
 
 - **No automated decisions**: The score is a screening signal, not a basis
   for intervention, licensure, or reimbursement decisions.
-- **Transparency**: All metrics, including failures, are reported honestly.
-  The hold-out failure is not hidden.
+- **Transparency**: Two defects that invalidated earlier versions are described
+  where they affected the results.
 - **Equity**: Fairness slicing is included even though the positive count is
   too small for conclusions. The framework is in place for future
   deployments with more data.
-- **Reproducibility**: Every number is traceable to a committed script and
-  cached artifact. Seed = 42 throughout.
+- **Reproducibility**: Model scores come from committed scripts. Seed = 42
+  throughout. The hospital-resampling ranges are a one-off check.
 
 ---
 
 ## 10. Conclusion
 
-We demonstrate a rigorous, leakage-safe, temporal-validation pipeline for
-predicting rural hospital closure risk from public CMS cost-report data.
-While the models show meaningful signal in cross-validation (XGBoost PR-AUC
-0.13, 80x lift), they fail to generalize to a held-out 2019-2021 period.
+Public CMS cost reports carry real information about which rural hospitals close
+within two years. Under temporal validation the models rank closures well above chance
+(raw AUROC about 0.82) and place about a third of them in the riskiest tenth. The
+absolute precision is low (PR-AUC 0.016 at best), and the calibrated probabilities are
+too high, so the scores can at most order a review list.
 
-**However, sensitivity experiments suggest this failure is not solely a
-model or feature deficiency**, a regime change is the best-supported
-explanation. On a pre-COVID holdout (2017-2018), models partially recovered
-(AUROC 0.73, XGBoost PR-AUC 0.07, 20x lift), though that holdout is also an
-easier task (higher base rate, more positives). The COVID-19 pandemic's
-unprecedented fiscal interventions artificially suppressed closures while
-distorting the financial features that models rely on, plausibly breaking
-the distress-to-closure linkage. We note the rival hypothesis that XGBoost
-overfit temporal structure: it sits at exactly AUROC 0.50 on the holdout
-and near chance (0.4997) in the 2020-2021 CV fold.
-
-This finding has direct policy implications: predictive models for rural
-hospital closures must account for exogenous policy shocks. During periods
-of massive federal intervention (CARES Act, Provider Relief Fund),
-financial-distress signals become unreliable predictors of actual closure.
-Future work should integrate policy-intervention variables,
-market/contextual data, and re-validate when post-COVID outcome data
-(2022-2024) becomes available.
+The study also shows how a plausible story can hide a defect. A collapsed calibrator
+and wrong closure matches produced a hold-out "failure" that fitted a pandemic
+explanation. Corrected data does not support that explanation. Future work should add
+public market data and a real rural flag, and validate on outcomes from 2022 onward.
 
 ---
 
@@ -402,21 +367,23 @@ market/contextual data, and re-validate when post-COVID outcome data
 
 ```bash
 # From the repository root:
-make features   # Build the hospital-year panel
-make train      # Phase 4: model development under temporal CV
-make evaluate   # Phase 5: hold-out evaluation + fairness + decision
-make explain    # Phase 6: SHAP + interpretability
-make score      # Score a specific hospital-year
-make dashboard  # Generate static dashboard
-make sensitivity  # Pre-COVID + K=1 sensitivity experiments
-make test       # Run all tests
+python run.py data         # Download the sources
+python run.py crosswalk    # Match each closure to its CCN
+python run.py features     # Build the hospital-year panel
+python run.py train        # Phase 4: model development under temporal CV
+python run.py evaluate     # Phase 5: hold-out evaluation + fairness + decision
+python run.py explain      # Phase 6: SHAP + interpretability
+python run.py sensitivity  # Pre-COVID + K=1 sensitivity experiments
+python run.py findings dashboard  # Published numbers and static report
+python run.py test         # Run all tests
 ```
 
 **Software**: Python 3.11, scikit-learn, XGBoost 3.2.0, Optuna 4.8.0,
 SHAP 0.51.0. See `requirements.txt`.
 
 **Data provenance**: HCRIS via sacarny.com; Sheps Center via unc.edu.
-Entity resolution: `reports/crosswalk/`.
+CMS Provider of Services
+file via data.cms.gov. Entity resolution: `src/data/entity_resolution.py`.
 
 ---
 

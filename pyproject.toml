@@ -24,6 +24,8 @@ dependencies = [
     "scikit-learn>=1.4",
     "xgboost>=2.0",
     "lightgbm>=4.3",
+    # Excel reader for the Sheps closure list
+    "openpyxl>=3.1",
     # Entity resolution + hyperparameter search
     "rapidfuzz>=3.0",
     "optuna>=3.6",
@@ -70,10 +72,9 @@ target-version = "py310"
 select = ["E", "F", "I", "W", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-# These three files are dominated by long single-line string literals: the
+# These two files are dominated by long single-line string literals: the
 # hand-curated CCN crosswalk (one hospital and its provenance note per line)
 # and the generated EDA report prose. Wrapping the strings would obscure the
 # content without making the code more readable.
 "src/data/entity_resolution.py" = ["E501"]
-"scripts/rebuild_crosswalk.py" = ["E501"]
 "scripts/run_eda.py" = ["E501"]

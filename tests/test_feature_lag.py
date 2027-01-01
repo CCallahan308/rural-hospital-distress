@@ -196,6 +196,16 @@ class TestBinaryTargetWindow:
         b_2021 = result[(result["pn"] == "B") & (result["ayear"] == 2021)]
         assert pd.isna(b_2021["target_close_within_k"].iloc[0])
 
+    def test_closure_without_later_reports_is_positive(self) -> None:
+        """A closed hospital stops filing; that must not hide its closure."""
+        df = mark_settlement_status(_make_synthetic_panel())
+        df = df[~((df["pn"] == "A") & (df["ayear"] > 2020))]
+        result = build_targets(df, horizon=2)
+
+        a = result[result["pn"] == "A"].set_index("ayear")["target_close_within_k"]
+        assert a[2019] == 1  # closes in 2021, window 2020-2021
+        assert a[2020] == 1  # closes in 2021, window 2021-2022
+
     def test_survival_event_time_correct(self) -> None:
         """event_time is years from observation year to the event."""
         df = _make_synthetic_panel()

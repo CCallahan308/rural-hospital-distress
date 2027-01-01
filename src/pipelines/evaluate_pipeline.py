@@ -19,7 +19,7 @@ def run_evaluate_pipeline() -> str:
     """Run the Phase 5 held-out evaluation.
 
     Delegates to ``scripts/run_phase5_evaluation.py`` which performs:
-    - Hyperparameter re-selection on <=2018 temporal folds
+    - Hyperparameter re-selection on <=2017 temporal folds
     - One-time scoring on the 2019-2021 hold-out
     - Fairness slicing, decision-curve analysis, literature benchmark
     - Evaluation report generation

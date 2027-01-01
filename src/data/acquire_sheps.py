@@ -1,6 +1,6 @@
 """Download the UNC Sheps Center Rural Hospital Closures file.
 
-The Sheps Center tracks ~197 rural hospital closures/conversions since
+The Sheps Center tracks ~200 rural hospital closures/conversions since
 2005. Each record includes state, RUCA code, CBSA, Medicare payment
 class, closure year, bed count, and services remaining. The download
 endpoint (/download/11619/) 302-redirects to the actual file (Excel or

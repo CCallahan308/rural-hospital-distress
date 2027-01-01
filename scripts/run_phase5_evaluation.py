@@ -10,8 +10,9 @@ Design decisions (log to DECISIONS.md):
   * Hold-out = 2019-2021 (latest fully-labelable years under K=2).
     The original 2022+ reservation is infeasible (K=2 window needs
     2023-2024; data ends 2023 -> zero labelable rows).
-  * Hyperparameters re-selected on <=2018 folds ONLY, so the holdout
-    never influenced model development.
+  * Training and hyperparameter search end in 2017. A 2018 row is positive
+    for a closure in 2019-2020, and so are the 2019 rows of that hospital,
+    so training on 2018 would put the same closure on both sides.
   * Canonical three models: discrete_hazard (survival headline),
     XGBoost (non-linear benchmark), ElasticNet (linear benchmark).
 
@@ -78,7 +79,7 @@ from src.modeling.models import (
     build_xgboost,
 )
 from src.modeling.preprocessing import LeakageSafePreprocessor
-from src.modeling.temporal_cv import temporal_cv_split
+from src.modeling.temporal_cv import last_train_year, temporal_cv_split
 from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -102,6 +103,7 @@ for d in (MODELS_DIR, REPORTS_DIR, FIGURES_DIR, PREDICTIONS_DIR, CACHE_DIR):
 
 SEED = config.SEED
 HOLDOUT_START_YEAR = 2019   # carve 2019-2021 as one-time holdout
+LAST_TRAIN_YEAR = last_train_year(HOLDOUT_START_YEAR)  # 2017: no closure on both sides
 N_TRIALS = 15
 MIN_TRAIN_YEARS = 6
 VAL_WINDOW = 2
@@ -175,7 +177,7 @@ def _hazard_features(base_features: list[str], df: pd.DataFrame) -> list[str]:
 # 1. LOAD DATA & CONFIGURE HOLDOUT BOUNDARY
 # ===========================================================================
 def load_and_split() -> tuple[pd.DataFrame, pd.DataFrame, list]:
-    """Load panel, split into CV (<=2018) and holdout (2019-2021)."""
+    """Load panel, split into CV (<=2017) and holdout (2019-2021)."""
     log.info("=" * 70)
     log.info("STEP 1: LOAD DATA + CONFIGURE HOLDOUT BOUNDARY")
     log.info("=" * 70)
@@ -184,21 +186,21 @@ def load_and_split() -> tuple[pd.DataFrame, pd.DataFrame, list]:
     df = compute_tenure(df)
     clf_df = filter_modelable(df, require_label=True)
 
-    clf_cv = clf_df[clf_df["ayear"] < HOLDOUT_START_YEAR].copy()
+    clf_cv = clf_df[clf_df["ayear"] <= LAST_TRAIN_YEAR].copy()
     clf_holdout = clf_df[clf_df["ayear"] >= HOLDOUT_START_YEAR].copy()
 
     base_rate_cv = clf_cv["target_close_within_k"].mean()
     base_rate_ho = clf_holdout["target_close_within_k"].mean()
 
     log.info("CV set (years <= %d): %d rows, base rate=%.6f (%d positives)",
-             HOLDOUT_START_YEAR - 1, len(clf_cv), base_rate_cv,
+             LAST_TRAIN_YEAR, len(clf_cv), base_rate_cv,
              int(clf_cv["target_close_within_k"].sum()))
     log.info("HOLDOUT (years >= %d): %d rows, base rate=%.6f (%d positives)",
              HOLDOUT_START_YEAR, len(clf_holdout), base_rate_ho,
              int(clf_holdout["target_close_within_k"].sum()))
 
     # LEAKAGE GUARD
-    assert clf_cv["ayear"].max() < HOLDOUT_START_YEAR, "CV leaks into holdout!"
+    assert clf_cv["ayear"].max() <= LAST_TRAIN_YEAR, "CV leaks into holdout!"
     assert clf_holdout["ayear"].min() >= HOLDOUT_START_YEAR, "Holdout leaks into CV!"
     log.info("LEAKAGE GUARD PASS: max CV year=%d < holdout start=%d",
              int(clf_cv["ayear"].max()), HOLDOUT_START_YEAR)
@@ -209,7 +211,7 @@ def load_and_split() -> tuple[pd.DataFrame, pd.DataFrame, list]:
         val_window=VAL_WINDOW,
         holdout_start_year=HOLDOUT_START_YEAR,
     )
-    log.info("Temporal CV folds (within <=%d):", HOLDOUT_START_YEAR - 1)
+    log.info("Temporal CV folds (within <=%d):", LAST_TRAIN_YEAR)
     for f in folds:
         tdf = clf_cv.iloc[f.train_mask]
         vdf = clf_cv.iloc[f.val_mask]
@@ -223,15 +225,15 @@ def load_and_split() -> tuple[pd.DataFrame, pd.DataFrame, list]:
 
 
 # ===========================================================================
-# 2. HYPERPARAMETER SEARCH (on <=2018 folds ONLY)
+# 2. HYPERPARAMETER SEARCH (on <=2017 folds ONLY)
 # ===========================================================================
 def search_all_hyperparameters(
     clf_cv: pd.DataFrame,
     folds: list,
 ) -> dict[str, dict[str, Any]]:
-    """Re-select hyperparameters for the 3 canonical models on <=2018 folds."""
+    """Re-select hyperparameters for the 3 canonical models on <=2017 folds."""
     log.info("=" * 70)
-    log.info("STEP 2: HYPERPARAMETER SEARCH (<=2018 folds ONLY, %d trials each)",
+    log.info("STEP 2: HYPERPARAMETER SEARCH (<=2017 folds ONLY, %d trials each)",
              N_TRIALS)
     log.info("=" * 70)
 
@@ -253,20 +255,20 @@ def search_all_hyperparameters(
 
 
 # ===========================================================================
-# 3. TRAIN FINAL MODELS ON ALL <=2018 DATA
+# 3. TRAIN FINAL MODELS ON ALL <=2017 DATA
 # ===========================================================================
 def train_holdout_models(
     clf_cv: pd.DataFrame,
     search_results: dict[str, dict],
     folds: list,
 ) -> dict[str, Path]:
-    """Train each model on all <=2018 data; save as *_holdout.joblib.
+    """Train each model on all <=2017 data; save as *_holdout.joblib.
 
-    ``folds`` are the temporal CV folds over the <=2018 window. They are used
+    ``folds`` are the temporal CV folds over the <=2017 window. They are used
     only to build the out-of-fold calibration set, never to select anything.
     """
     log.info("=" * 70)
-    log.info("STEP 3: TRAIN FINAL MODELS ON ALL <=2018 DATA")
+    log.info("STEP 3: TRAIN FINAL MODELS ON ALL <=2017 DATA")
     log.info("=" * 70)
 
     cv_with_yr = _add_year_intercepts(clf_cv)
@@ -336,7 +338,7 @@ def train_holdout_models(
             "n_train": len(clf_cv),
             "n_positives": int(y.sum()),
             "base_rate": float(y.mean()),
-            "train_years": f"1997-{HOLDOUT_START_YEAR - 1}",
+            "train_years": f"1998-{LAST_TRAIN_YEAR}",
             "holdout_years": f"{HOLDOUT_START_YEAR}-2021",
             "seed": SEED,
         }, path)
@@ -646,8 +648,9 @@ def generate_evaluation_report(
     lines: list[str] = []
     lines.append("# Phase 5 — Held-Out Evaluation Report")
     lines.append("")
-    lines.append("> **One-time evaluation on a temporal holdout (2019-2021).**")
-    lines.append("> Models were trained and hyperparameter-tuned on <=2018 data ONLY.")
+    lines.append("> **Evaluation on a temporal holdout (2019-2021).** Scored a second time "
+                 "after the closure labels were corrected (see DECISIONS.md).")
+    lines.append("> Models were trained and hyperparameter-tuned on <=2017 data ONLY.")
     lines.append(">")
     lines.append("> **Primary metric: PR-AUC.** Base rate stated with every metric.")
     lines.append("")
@@ -661,7 +664,7 @@ def generate_evaluation_report(
     lines.append(f"- **Holdout rows:** {len(clf_holdout)}")
     lines.append(f"- **Holdout positives:** {n_pos_ho}")
     lines.append(f"- **Holdout base rate:** {base_rate_ho:.6f}")
-    lines.append(f"- **CV base rate (<=2018):** {base_rate_cv:.6f}")
+    lines.append(f"- **CV base rate (<=2017):** {base_rate_cv:.6f}")
     lines.append(f"- **Hyperparameter trials:** {N_TRIALS} per model (Optuna TPE)")
     lines.append("")
     lines.append("**Why 2019-2021 instead of 2022+:** The original plan reserved "
@@ -670,7 +673,7 @@ def generate_evaluation_report(
                  "require outcome data through 2024. The HCRIS panel ends at 2023, "
                  "yielding zero labelable rows for 2022+. The latest fully-labelable "
                  "year is 2021. We therefore carve 2019-2021 as the one-time "
-                 "holdout and re-select all hyperparameters on <=2018 folds so the "
+                 "holdout and re-select all hyperparameters on <=2017 folds so the "
                  "holdout never influenced model development.")
     lines.append("")
     lines.append("**Caveat on small positive count:** With only "
@@ -710,9 +713,9 @@ def generate_evaluation_report(
     lines.append("|-------|-------|------------|-----------|----------------|"
                  "--------|-------------|")
     lines.append("| **This study** | XGBoost / Discrete-hazard | **Temporal** "
-                 "holdout 2019-2021 | ~0.0015 (K=2) | **PR-AUC** | "
+                 f"holdout 2019-2021 | ~{base_rate_ho:.4f} (K=2) | **PR-AUC** | "
                  f"{holdout_results['holdout_pr_auc'].max():.4f} | — |")
-    lines.append("| **This study** | All models | Temporal CV (<=2018) | "
+    lines.append("| **This study** | All models | Temporal CV (<=2017) | "
                  f"~{base_rate_cv:.4f} | **PR-AUC** | "
                  f"{holdout_results['best_cv_pr_auc'].max():.4f} | — |")
     lines.append("| Malone, Pink & Holmes 2024 | Probit | **Random** split | "
@@ -726,7 +729,7 @@ def generate_evaluation_report(
     lines.append("1. **Temporal vs random validation:** Malone 2024 uses a random "
                  "train/test split, which leaks future information. Our temporal "
                  "validation is stricter and yields lower but more honest metrics.")
-    lines.append("2. **PR-AUC vs AUROC:** At a 0.15% base rate, AUROC inflates "
+    lines.append(f"2. **PR-AUC vs AUROC:** At a {base_rate_ho:.2%} base rate, AUROC inflates "
                  "apparent performance (a model that ranks positives above most "
                  "negatives can have high AUROC but near-zero PPV). Malone 2024 "
                  "reports AUROC 0.87 but no PR-AUC or Brier score.")
@@ -810,12 +813,12 @@ def generate_evaluation_report(
     lines.append("")
 
     # Best params
-    lines.append("## 6. Best Hyperparameters (selected on <=2018 folds)")
+    lines.append("## 6. Best Hyperparameters (selected on <=2017 folds)")
     lines.append("")
     for name, cfg in MODELS.items():
         sr = search_results[name]
         lines.append(f"### {cfg['label']}")
-        lines.append(f"Best CV PR-AUC (<=2018 folds): **{sr['best_value']:.4f}**")
+        lines.append(f"Best CV PR-AUC (<=2017 folds): **{sr['best_value']:.4f}**")
         lines.append("")
         for k, v in sr["best_params"].items():
             if isinstance(v, float):
@@ -830,7 +833,7 @@ def generate_evaluation_report(
     lines.append("## 7. Evaluator Sign-Off")
     lines.append("")
     lines.append("- [x] **Holdout never influenced development** — "
-                 "Hyperparameters selected on <=2018 folds; holdout scored once.")
+                 "Hyperparameters selected on <=2017 folds; holdout rows never used for training or tuning.")
     lines.append("- [x] **No random k-fold** — All validation is temporal "
                  "(forward-chaining).")
     lines.append(f"- [x] **Base rate stated everywhere** — "

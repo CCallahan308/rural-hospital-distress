@@ -19,6 +19,8 @@ Format:
 
 ## 2026-06-23: Phase 2a: Entity-Resolution Matching Threshold and Methodology
 
+> **Superseded on 2027-01-01.** See the entries at the end of this file.
+
 - **Decision:**
   Used a multi-tiered fuzzy-matching approach with rapidfuzz for entity resolution between the UNC Sheps Center Rural Hospital Closures database (keyed on name + state) and the HCRIS provider table (keyed on CCN). The matching pipeline applied the following tiers in order:
   1. **exact_name_city** (score=100): Exact or near-exact name match AND same city. Confidence: high.
@@ -42,6 +44,8 @@ Format:
 
 ## 2026-06-23: Phase 2a: Manual Override Corrections (Deep Investigation)
 
+> **Superseded on 2027-01-01.** See the entries at the end of this file.
+
 - **Decision:**
   Five corrections were applied after a DuckDB-backed deep search of the full HCRIS provider table:
   1. **MercyOne Primghar Medical Center (IA)**: Previously unmatched; corrected to CCN 161300 (HCRIS: MERCYONE PRIMGHAR MEDICAL CENTER, exact match). The initial fuzzy search missed it because the Sheps name contains "MercyOne Primghar" while the initial search only looked for "Primghar" alone.
@@ -61,6 +65,8 @@ Format:
 ---
 
 ## 2026-06-23: Phase 2a: Match Confidence Distribution Summary
+
+> **Superseded on 2027-01-01.** See the entries at the end of this file.
 
 - **Decision:**
   Of 197 Sheps closure records:
@@ -394,6 +400,9 @@ Format:
 
 ## 2026-06-23: Phase 3: Cohort Composition: Closing Hospitals Without Feature History
 
+> **Counts superseded on 2027-01-01.** With the corrected matches, 13 of 185 closing CCNs
+> have no usable feature history. The decision is unchanged.
+
 - **Decision:**
   Document that 7 of 176 closing CCNs present in HCRIS (320070, 440022,
   190314, 30072, 30128, 30129, 370173) have no usable t-1 lagged feature
@@ -454,6 +463,8 @@ calibration are the clinically/operationally relevant metrics. Base rate is
 stated alongside every metric.
 
 ### D-4-05: Isotonic calibration within temporal CV
+> **Superseded.** Calibrators are fit on out-of-fold predictions since July 2026.
+
 **Decision:** Fit isotonic regression calibrator on training-fold
 predictions, apply to validation-fold predictions.
 **Rationale:** Calibration within CV prevents leakage (calibrator never sees
@@ -468,6 +479,8 @@ benefits from removing near-duplicate features (operating_margin ↔
 expense_ratio r=-0.983, etc.) per Phase 3 EDA.
 
 ### D-4-07: Results summary
+> **Superseded on 2027-01-01.** The numbers rest on wrong closure matches.
+
 **Results (temporal CV, calibrated):**
 - XGBoost PR-AUC: 0.0514
 - ElasticNet PR-AUC: 0.0086
@@ -478,6 +491,9 @@ expense_ratio r=-0.983, etc.) per Phase 3 EDA.
 ## Phase 5-7 Decisions
 
 ### D-5-01: Hold-out boundary carved to 2019-2021
+> **Amended on 2027-01-01.** Training and tuning now end in 2017, and the hold-out has been
+> scored again with corrected labels.
+
 - **Decision:** Carve 2019-2021 as the one-time temporal hold-out.
 - **Rationale:** The original 2022+ reservation yields zero labelable rows
   (K=2 window needs outcomes through 2024; data ends 2023). 2021 is the
@@ -529,6 +545,8 @@ expense_ratio r=-0.983, etc.) per Phase 3 EDA.
 - **Phase:** 5
 
 ### D-5-07: Sensitivity experiments support COVID hypothesis
+> **Superseded on 2027-01-01.** The numbers rest on wrong closure matches.
+
 - **Decision:** Conducted two controlled experiments to test whether the
   holdout failure is COVID-driven or a fundamental model deficiency.
 - **Experiment 1 (Pre-COVID holdout, 2017-2018):** Re-selected hyperparams
@@ -548,6 +566,8 @@ expense_ratio r=-0.983, etc.) per Phase 3 EDA.
 - **Phase:** 5
 
 ### D-5-06: Honest hold-out failure reported
+> **Superseded on 2027-01-01.** The numbers rest on wrong closure matches.
+
 - **Decision:** Report the hold-out failure (0/6 sensitivity for all models)
   prominently in all deliverables rather than suppressing or reframing.
 - **Rationale:** The spec demands "honest framing of modest signal." The
@@ -561,3 +581,59 @@ readmission) as a regression target on the cross-sectional panel.
 Cross-sectional GroupKFold (5 folds by ccn) + one-time 20% test
 carve. Models: xgboost + elasticnet. Metrics: R², RMSE, MAE, Pearson.
 Test R²: xgboost=0.031, elasticnet=0.011.
+
+---
+
+## 2027-01-01: Closure matches must agree on the city
+
+- **Decision:** A closure is matched to a CCN only if the CMS Provider of Services file
+  places that CCN in the closure's state and city, and the CCN's last cost report falls
+  within 3 years of the closure. Candidates are ranked by name, years apart, and beds. If
+  the best two are within 5 points, the closure stays unmatched. Five records are decided by
+  hand in `REVIEWED_MATCHES`, each with a reason and under the same city check. The build
+  fails if a match is in another city or a CCN is used twice.
+- **Rationale:** The old crosswalk compared names and states, then added 103 hand-entered
+  numbers. Of its 194 CCNs, 123 are in the closure's city, 61 are in another city, and 10
+  are not in the Provider of Services file. Many of those hospitals kept filing cost reports
+  for years. The new crosswalk matches 186 of 198 closures, all in the closure's city.
+- **Alternative considered:** Correcting only the hand-entered numbers. Rejected because
+  the name rule also made wrong matches and nothing would catch the next one.
+- **Supersedes:** the three Phase 2a entries.
+
+## 2027-01-01: Closed hospitals stay labelable after their last report
+
+- **Decision:** A hospital-year is labelable if its two-year window ends within the panel
+  and the hospital either still reports at the end of the window or is on the closure list.
+- **Rationale:** The old rule needed a report after the window. A closed hospital files
+  none, so its last years were dropped. With wrong matches this stayed hidden, because the
+  "closed" hospitals were often still open.
+
+## 2027-01-01: Training ends two years before an evaluation window
+
+- **Decision:** With K=2, the last training year is the first evaluation year minus 2. For
+  the 2019-2021 hold-out that is 2017, and 2018 is left out. CV folds follow the same rule.
+- **Rationale:** A closure in 2020 is the outcome of rows in both 2018 and 2019. With
+  training through 2018, 13 hospitals' closures were on both sides, and XGBoost's AUROC was
+  0.873 instead of 0.793 (one comparison with the earlier hyperparameters).
+- **Limit:** This was decided after the hold-out had been scored with the old labels.
+
+## 2027-01-01: State and ownership lookups corrected
+
+- **Decision:** One table maps CCN prefixes to states (40 is Puerto Rico, 41 Rhode Island,
+  through 53 Wyoming; 67 and 71 are second prefixes of Texas and Louisiana). Ownership
+  follows the HCRIS type-of-control codes: 1-2 nonprofit, 3-6 for-profit, 7 federal, 8-13
+  other government.
+- **Rationale:** Both agree with the Provider of Services file. The old tables put some
+  hospitals in the wrong region and some for-profit hospitals under nonprofit, which
+  affected the fairness slices and the ownership-based imputation.
+- **Not recomputed:** the CAH quality study, which also uses these lookups.
+
+## 2027-01-01: The COVID explanation is withdrawn
+
+- **Decision:** Report the corrected hold-out and make no causal claim about the pandemic.
+- **Rationale:** The hold-out failure came from the calibration defect and the wrong
+  labels. On corrected data, the best calibrated AUROC is 0.83 for 2019-2021 and 0.81 for
+  2017-2018. The windows differ in base rate, closures, and training years.
+- **K=1 run:** The hazard model's calibration failed the guard (rank correlation 0.77,
+  minimum 0.95). The guard is unchanged, and that model is left out of that run's results.
+- **Supersedes:** D-5-06 and D-5-07.

@@ -44,9 +44,17 @@ HCRIS_URL: str = (
     "http://sacarny.com/public-files/hospital-cost-report/latest/hospital-cost-report.zip"
 )
 
-#: UNC Sheps Center Rural Hospital Closures file (~197 closures/conversions
+#: UNC Sheps Center Rural Hospital Closures file (~200 closures/conversions
 #: since 2005). Served as an Excel/CSV download.
 SHEPS_URL: str = "https://www.shepscenter.unc.edu/download/11619/"
+
+#: CMS Provider of Services file, hospitals and other facilities, 3rd quarter of
+#: 2026. Gives the city of every CCN, closed hospitals included. CMS publishes a
+#: new file each quarter; a later one works too.
+POS_URL: str = (
+    "https://data.cms.gov/sites/default/files/2026-10/"
+    "e5a8afbb-a1f4-4d3b-bdb9-3968e194da0e/Hospital_and_other.DATA.Q3_2026.csv"
+)
 
 #: CMS Provider Data Catalog (PDC) hospital quality datasets used by the CAH
 #: quality pivot. Each entry maps a local filename to its current PDC download

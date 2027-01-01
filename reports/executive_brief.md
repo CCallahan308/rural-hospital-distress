@@ -2,24 +2,25 @@
 
 **Prepared for**: Rural health stakeholders, state Offices of Rural Health,
 hospital associations  
-**Date**: June 2026  
-**One-line summary**: We built three machine-learning models to flag rural
-hospitals at elevated risk of closure within 1-2 years, using only public CMS
-cost-report data. The models showed meaningful discrimination in historical
-cross-validation but **failed to generalise** to a recent held-out period
-(2019-2021), a finding that shows the difficulty of this prediction
-task and the limits of financial-data-only approaches.
+**Date**: June 2026, revised January 2027  
+**One-line summary**: We built three machine-learning models that rank rural
+hospitals by risk of closure within 1-2 years, using only public CMS cost-report
+data. On 2019-2021 they ranked closures well above chance, but most flagged
+hospitals did not close. Use them, at most, to order a review list.
+
+**This brief replaces an earlier version.** That version said the models failed on
+2019-2021 because of the pandemic. It rested on closures attached to the wrong
+hospitals and on a faulty calibration step. Both are fixed, and that conclusion is
+withdrawn.
 
 ---
 
 ## What the Score Means
 
-Each model assigns a **calibrated probability** (0.05% to ~5%) to each
-hospital-year, representing the estimated risk that the hospital will close
-or convert within the next 1-2 years. The score is relative, a hospital
-scoring 2% is roughly 40x more likely to close than the average (base rate
-~0.05%), but in absolute terms, even a "high-risk" flag carries substantial
-uncertainty.
+Each model gives every hospital-year a score. A higher score means a higher rank on
+the risk list. Across 2019-2021, 0.28% of hospital-years were followed by a closure
+or conversion within two years. The models also give a chance of closing, but those
+chances are 1.8 to 3.3 times too high on average, so use the ranking only.
 
 **What the score is**: A screening signal. "High-risk" means "worth a closer
 financial review," not "will close."
@@ -31,59 +32,38 @@ or a basis for regulatory action.
 
 ## Key Findings
 
-### In historical validation (1997-2018), the models learned real signal
+### The models rank closures above chance
 
-| Model | PR-AUC (CV) | Base rate | Lift |
-|-------|------------|-----------|------|
-| XGBoost | 0.131 | 0.16% | ~80x |
-| L2-penalized logistic | 0.037 | 0.16% | ~22x |
-| Discrete-time hazard | 0.022 | 0.16% | ~13x |
+| Model | Closures found in the riskiest 10% | Raw AUROC | Raw PR-AUC | Lift |
+|-------|-----------------------------------|-----------|------------|------|
+| XGBoost | 10 of 33 | 0.82 | 0.016 | 5.7x |
+| L2-penalized logistic | 12 of 33 | 0.83 | 0.012 | 4.3x |
+| Discrete-time hazard | 13 of 33 | 0.82 | 0.012 | 4.4x |
 
-XGBoost identified the top 5% highest-risk hospitals as containing
-disproportionately many future closures. The top predictive drivers,
-**operating margin, occupancy rate, bed count, and discharge volume**,
-match the published rural-hospital distress literature.
+Hold-out 2019-2021: 11,838 hospital-years, 33 followed by a closure. Picking 10% at
+random would find about 3. The differences between the models are within chance.
 
-### But on the held-out period (2019-2021), the models failed
+### Most flagged hospitals do not close
 
-| Model | Holdout PR-AUC | Holdout AUROC | Sensitivity |
-|-------|---------------|---------------|-------------|
-| XGBoost | 0.0005 | 0.50 (random) | 0/6 |
-| Discrete-time hazard | 0.0011 | 0.68 | 0/6 |
-| L2-penalized logistic | 0.0009 | 0.71 | 0/6 |
+The riskiest 10% is about 1,180 hospital-years. At most 13 of them were followed by a
+closure.
 
-**No model identified any of the 6 hospitals that actually closed during
-2019-2021.** The XGBoost model collapsed to random-chance performance.
+### The drivers are familiar
 
-### Why the hold-out failed, and what sensitivity experiments show
+**Occupancy rate, operating margin, and patient revenue** matter most, in line with
+published rural-hospital distress research.
 
-1. **COVID-19 disruption (best-supported explanation)**: The pandemic radically
-   altered hospital finances (CARES Act funding, telehealth waivers, census
-   declines). Patterns learned from 1997-2018 did not transfer.
-   **On a pre-COVID holdout (2017-2018), the models showed partial recovery:**
-   AUROC improved to 0.73 and XGBoost PR-AUC jumped 143x (from 0.0005 to 0.07).
-   This is consistent with the feature engineering being sound and the failure
-   being attributable to COVID's unprecedented fiscal interventions, not model
-   inadequacy. However, that pre-COVID holdout is also a strictly easier task
-   (base rate 0.37% vs 0.05%, 29 positives vs 6), so part of the apparent
-   recovery reflects higher prevalence and more positives, not regime
-   difference alone. An alternative we cannot exclude is that the non-linear
-   model overfit temporal structure: XGBoost sits at exactly AUROC 0.50 on the
-   holdout and near chance (0.4997) in the 2020-2021 CV fold.
-2. **Very few closures**: Only 6 rural hospitals closed in the hold-out
-   period (base rate 0.05%), making the prediction task extremely hard.
-3. **Missing context**: Our data includes only financial cost-report fields.
-   Published models that achieve better performance (Malone 2024: AUROC 0.87)
-   also use market poverty rates, distance to referral centres, and system
-   affiliation, data we do not have.
+### The pandemic is not a proven explanation for anything here
+
+On 2017-2018 the models score a similar AUROC (0.81 against 0.83). The two windows
+differ in several ways, so the pandemic's effect is not isolated.
 
 ---
 
 ## What a Stakeholder Should Do With This
 
-1. **Do not deploy as-is.** The hold-out failure means the models are not
-   ready for operational use. The CV results are promising but unvalidated
-   out-of-sample.
+1. **Do not deploy as-is.** The ranking has signal, but the false-alarm rate is high
+   and the chances are overstated.
 
 2. **Use the methodology as a framework.** The temporal-validation protocol,
    leakage-prevention rules, and feature engineering are sound and reusable.
@@ -91,42 +71,29 @@ match the published rural-hospital distress literature.
    performance substantially.
 
 3. **Prioritise financial review based on known risk factors.** Even without
-   a deployed model, the SHAP analysis confirms that hospitals with
-   **persistently negative operating margins**, **low occupancy**, and
-   **small bed counts** are at elevated risk, consistent with decades of
-   rural-health research.
+   a deployed model, the SHAP analysis suggests that hospitals with
+   **low occupancy**, **weak operating margins**, and **low patient revenue**
+   deserve attention first. The models show association, not cause.
 
 4. **Monitor for model drift.** If deployed, the score must be re-validated
-   annually. The COVID-era failure demonstrates that financial dynamics can
-   shift faster than the model can adapt.
+   annually, because financial conditions and closure rates change.
 
 ---
 
 ## Cost-Benefit Framing
 
-At a conservative 50:1 cost ratio (a missed closure costs a community its
-healthcare access; a false alarm costs only a staff review), the optimal
-strategy is to **flag broadly and review cheaply**. Even at a 0.5% threshold,
-the models flagged 1,000+ hospitals for review, an unsustainable burden
-without further refinement. This reinforces that the model is a starting
-point for prioritisation, not an end in itself.
+We assumed that a missed closure costs 50 times as much as an unnecessary review.
+That favours flagging broadly. At a 1% threshold, XGBoost flags 2,638 of 11,838
+hospital-years (22%) and finds 22 of the 33 closures. At 2% it flags 1,102 (9%) and
+finds 10. Whether that review load is acceptable is a decision for the user.
 
 ---
 
 ## Honest Assessment
 
-This capstone demonstrates a rigorous, leakage-safe, temporal-validation
-pipeline for a critically important but extremely difficult prediction task.
-The honest finding is that **financial cost-report data alone is insufficient
-to reliably predict rural hospital closures during a global pandemic**.
-However, sensitivity experiments show the models showed partial recovery
-on a pre-COVID holdout (best PR-AUC 0.07, 20x lift), though that holdout
-is also an easier task (higher base rate, more positives). The methodology
-is sound; the COVID regime change is the best-supported explanation for
-the binding constraint.
+Public cost-report data contains real but limited information about rural hospital
+closures. The result rests on 33 positive hospital-years from 27 hospitals, so every figure is uncertain, and the
+hold-out was scored again after the data was corrected.
 
-**Recommendation**: Re-validate when post-COVID outcome data (2022-2024)
-becomes available. If performance recovers, the models are ready for pilot
-deployment. Expand the feature set to include market/contextual variables
-(Area Health Resource File, RUCA codes, ACS poverty data) for further
-improvement. The temporal-CV pipeline is already built and tested.
+**Recommendation**: Add public market data (Area Health Resource File, RUCA codes, ACS
+poverty data), and validate again on outcomes from 2022 onward before any pilot.

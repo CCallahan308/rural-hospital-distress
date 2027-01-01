@@ -52,8 +52,8 @@ modeling (survival + binary classification).
 | `is_closer` | Derived | 0/1 | 1 if this CCN appears in the Sheps rural-closure list. |
 | `event_time` | Derived | years | Survival time-to-event: years from `ayear` to the event (for never-close hospitals, distance to last observed year). |
 | `event_observed` | Derived | 0/1 | Survival censoring indicator: 1 if the event occurs within the observed window, 0 if right-censored. |
-| `target_close_within_k` | Derived | 0/1/NaN | Binary target (K=2): 1 if hospital closes/converts in any year from t+1 to t+2, else 0. NaN where the window exceeds the observation horizon (administratively censored). |
-| `target_labelable` | Derived | 0/1 | 1 if the binary target is definable (observation window fully covers t+1..t+K), else 0. |
+| `target_close_within_k` | Derived | 0/1/NaN | Binary target (K=2): 1 if hospital closes/converts in any year from t+1 to t+2, else 0. NaN where the outcome is not known (administratively censored). |
+| `target_labelable` | Derived | 0/1 | 1 if the window t+1..t+K ends within the panel and the hospital either still reports at its end or is on the closure list, else 0. |
 
 ---
 

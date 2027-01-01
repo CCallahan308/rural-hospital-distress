@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.modeling.temporal_cv import temporal_cv_split
+from src.modeling.temporal_cv import last_train_year, temporal_cv_split
 
 HOLDOUT_START_YEAR = 2019
 
@@ -117,13 +117,20 @@ class TestHoldoutBoundarySynthetic:
             f"Expected 7 folds, got {len(synthetic_folds)}"
         )
 
-    def test_fold_year_ranges_are_contiguous(self, synthetic_folds):
-        """Each fold val window should immediately follow the train window."""
+    def test_folds_leave_out_years_that_share_closures(self, synthetic_folds):
+        """With a 2-year horizon the year before validation must not be trained on."""
         for fold in synthetic_folds:
-            assert fold.val_years[0] == fold.train_years[1] + 1, (
-                f"Fold {fold.fold_id}: val start {fold.val_years[0]} "
-                f"!= train end + 1 ({fold.train_years[1] + 1})"
+            assert fold.train_years[1] == fold.val_years[0] - 2, (
+                f"Fold {fold.fold_id}: train ends {fold.train_years[1]}, "
+                f"val starts {fold.val_years[0]}"
             )
+
+    @pytest.mark.parametrize("horizon", [1, 2, 3])
+    def test_last_train_year_shares_no_closure_with_evaluation(self, horizon):
+        """Year t is positive for closures in t+1..t+horizon."""
+        last = last_train_year(HOLDOUT_START_YEAR, horizon)
+        assert last + horizon < HOLDOUT_START_YEAR + 1      # no shared closure
+        assert last + 1 + horizon >= HOLDOUT_START_YEAR + 1  # no year wasted
 
 
 class TestRealDataBoundary:
@@ -146,3 +153,12 @@ class TestRealDataBoundary:
         clf_df = filter_modelable(df, require_label=True)
         clf_cv = clf_df[clf_df["ayear"] < HOLDOUT_START_YEAR].copy()
         assert clf_cv["ayear"].max() < HOLDOUT_START_YEAR
+
+    def test_no_closure_on_both_sides(self):
+        """No hospital's closure may label both a training and a hold-out row."""
+        from src.modeling.data_prep import compute_tenure, filter_modelable, load_panel
+        df = filter_modelable(compute_tenure(load_panel()), require_label=True)
+        closing = df[df["target_close_within_k"] == 1]
+        train = closing[closing["ayear"] <= last_train_year(HOLDOUT_START_YEAR)]
+        holdout = closing[closing["ayear"] >= HOLDOUT_START_YEAR]
+        assert not set(train["pn"]) & set(holdout["pn"])

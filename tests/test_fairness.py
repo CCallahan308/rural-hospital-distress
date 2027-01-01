@@ -2,13 +2,15 @@
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.evaluation.fairness import (
     add_payer_mix_quartile,
     compute_slices,
     surface_disparity,
 )
-from src.features.geography import add_bed_size_tier, add_geography
+from src.features.geography import add_bed_size_tier, add_geography, ccn_to_state
+from src.modeling.data_prep import ownership_category
 
 
 class TestFairnessSlicing:
@@ -78,3 +80,28 @@ class TestFairnessSlicing:
         assert "census_region" in df.columns
         regions = df["census_region"].dropna().unique()
         assert len(regions) >= 1, "No census regions derived from CCN prefixes"
+
+
+@pytest.mark.parametrize(("ccn", "state"), [
+    (10007, "AL"),      # stored as an integer, so the leading zero is gone
+    (50007, "CA"),
+    ("100007", "FL"),
+    (410001, "RI"),
+    (440001, "TN"),
+    (530002, "WY"),
+    (670001, "TX"),     # second Texas range
+    (999999, "Unknown"),
+    (None, "Unknown"),
+])
+def test_ccn_to_state(ccn, state) -> None:
+    """Prefixes 01-09 and 40 upwards used to map to the wrong state."""
+    assert ccn_to_state(ccn) == state
+
+
+@pytest.mark.parametrize(("code", "category"), [
+    (2, "Nonprofit"), (3, "For-profit"), (6, "For-profit"), (7, "Federal"),
+    (8, "Public"), (13, "Public"), (None, "Unknown"),
+])
+def test_ownership_category(code, category) -> None:
+    """HCRIS type of control: 1-2 nonprofit, 3-6 proprietary, 7 federal, 8-13 public."""
+    assert ownership_category(code) == category

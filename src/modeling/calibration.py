@@ -29,6 +29,8 @@ from scipy.stats import spearmanr
 from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 
+from src import config
+from src.modeling.temporal_cv import last_train_year
 from src.utils import get_logger
 
 log = get_logger(__name__)
@@ -171,12 +173,13 @@ def make_inner_temporal_folds(
     *,
     n_folds: int = 3,
     min_train_years: int = 5,
+    horizon: int = config.PREDICTION_HORIZON_YEARS,
 ) -> list[_SimpleFold]:
     """Build forward-chaining folds *inside* a training window.
 
     Used to obtain out-of-fold predictions for calibration without touching
-    the outer validation fold or the hold-out. Each fold trains on all years
-    strictly before a cut year and validates on that cut year.
+    the outer validation fold or the hold-out. Each fold validates on a cut
+    year and trains on the years whose labels share no closure with it.
     """
     years = np.asarray(years)
     uniq = np.sort(np.unique(years))
@@ -189,7 +192,7 @@ def make_inner_temporal_folds(
         cut_years = cut_years[-n_folds:]
     folds = []
     for i, cy in enumerate(cut_years):
-        folds.append(_SimpleFold(i, years < cy, years == cy))
+        folds.append(_SimpleFold(i, years <= last_train_year(int(cy), horizon), years == cy))
     return folds
 
 

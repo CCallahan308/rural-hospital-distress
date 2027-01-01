@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from src import config
 from src.utils import get_logger
 
 log = get_logger(__name__)
@@ -39,6 +40,17 @@ class TemporalFold:
                 f"({self.val_mask.sum()} rows)")
 
 
+def last_train_year(eval_start_year: int, horizon: int = config.PREDICTION_HORIZON_YEARS) -> int:
+    """Last year whose label shares no closure with years from *eval_start_year* on.
+
+    Year ``t`` is positive for a closure in ``t+1 .. t+horizon``. With a
+    horizon of 2, a hospital that closes in 2020 is positive in 2018 and in
+    2019. Training on 2018 and testing on 2019 would put the same closure, and
+    almost the same features, on both sides.
+    """
+    return eval_start_year - horizon
+
+
 def temporal_cv_split(
     df: pd.DataFrame,
     *,
@@ -47,6 +59,7 @@ def temporal_cv_split(
     val_window: int = 2,
     holdout_start_year: int = 2022,
     step: int = 1,
+    horizon: int = config.PREDICTION_HORIZON_YEARS,
 ) -> list[TemporalFold]:
     """Generate forward-chaining temporal CV folds.
 
@@ -55,6 +68,10 @@ def temporal_cv_split(
     T+val_window). The starting year of the first training window is
     the minimum year in the data. The validation years never overlap
     with the hold-out (``>= holdout_start_year``).
+
+    The label of year ``t`` looks ahead to ``t + horizon``. The last
+    ``horizon - 1`` years before a validation window are therefore left out
+    of its training rows (see :func:`last_train_year`).
 
     Parameters
     ----------
@@ -71,6 +88,8 @@ def temporal_cv_split(
         this region.
     step:
         How many years to advance the fold boundary each iteration.
+    horizon:
+        Years that the target looks ahead.
 
     Returns
     -------
@@ -92,8 +111,9 @@ def temporal_cv_split(
         # clamp val_end to max_val_year
         val_end = min(val_end, max_val_year)
 
+        last_train = last_train_year(val_start, horizon)
         train_mask = (
-            (df[time_col] >= min_year) & (df[time_col] <= train_end)
+            (df[time_col] >= min_year) & (df[time_col] <= last_train)
         ).values
         val_mask = (
             (df[time_col] >= val_start) & (df[time_col] <= val_end)
@@ -101,7 +121,7 @@ def temporal_cv_split(
 
         folds.append(TemporalFold(
             fold_id=fold_id,
-            train_years=(min_year, train_end),
+            train_years=(min_year, last_train),
             val_years=(val_start, val_end),
             train_mask=train_mask,
             val_mask=val_mask,

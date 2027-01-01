@@ -1,80 +1,80 @@
 {
-  "overall_base_rate_binary_k2": 0.001359075828436663,
-  "overall_base_rate_survival": 0.01991722710812209,
-  "n_labelable_rows": 100068,
-  "n_total_rows": 115980,
-  "n_unique_hospitals": 8301,
+  "overall_base_rate_binary_k2": 0.0032254199037366938,
+  "overall_base_rate_survival": 0.02260423591984044,
+  "n_labelable_rows": 100142,
+  "n_total_rows": 115819,
+  "n_unique_hospitals": 8286,
   "year_range": [
     1997,
     2023
   ],
-  "n_positive_events_binary": 136,
-  "n_positive_events_survival": 2310,
+  "n_positive_events_binary": 323,
+  "n_positive_events_survival": 2618,
   "target_sanity_checks_all_pass": false,
   "winsorization_thresholds": {
     "operating_margin_feat": [
-      -2.644994295158216,
-      0.36421378614765254
+      -2.6546816783533846,
+      0.36343659078670904
     ],
     "total_margin_feat": [
-      0.13936318719075969,
-      1.7339517097703077
+      0.13893840188949844,
+      1.7355240495753392
     ],
     "expense_ratio_feat": [
-      0.1322072872021556,
-      2.0678843458386966
+      0.13188157382085602,
+      2.069579911256693
     ],
     "total_revenue_feat": [
       0.0,
-      885540285.6811502
+      869890225.6739731
     ],
     "net_patient_revenue_feat": [
       0.0,
-      231696748.2
+      223268766.573151
     ],
     "total_expenses_feat": [
-      2260666.839013699,
-      240972391.79999998
+      2254288.4708735687,
+      233850406.91014916
     ],
     "beds_feat": [
       7.0,
-      148.0
+      147.66646575342475
     ],
     "occupancy_rate_feat": [
-      0.015456818665165446,
-      0.9527374450916001
+      0.015617143234041203,
+      0.952635616438356
     ],
     "discharges_per_bed_feat": [
-      1.1885320971214919,
-      80.86882851344494
+      1.191946421139307,
+      80.90220338557408
     ],
     "total_discharges_feat": [
-      23.7012602739726,
-      8950.604187738601
+      23.86329815105923,
+      8682.548410958898
     ],
     "total_charges_feat": [
-      19417.480229059067,
-      163211552.96269292
+      19389.826777453403,
+      155106842.7169867
     ],
     "medicare_medicaid_charge_share_feat": [
       0.0,
-      2.633601630234432
+      2.631431897067828
     ],
     "pass_through_charge_share_feat": [
       0.0,
-      0.07190336243379537
+      0.07184811995828493
     ],
     "cost_to_charge_ratio_feat": [
-      0.10641810520547942,
-      1.5363655590163932
+      0.1061282122465753,
+      1.5362280303278686
     ],
     "fixed_cost_ratio_proxy_feat": [
-      1.658966934211686,
-      2880.5839128129815
+      1.6783319869346558,
+      2958.665293859786
     ],
     "liquidity_ratio_proxy_feat": [
       0.0,
-      7.478267884346213
+      7.503351853516082
     ],
     "ownership_type_feat": [
       1.0,
@@ -92,17 +92,22 @@
     [
       "operating_margin_feat",
       "expense_ratio_feat",
-      -0.9833268461555216
-    ],
-    [
-      "beds_feat",
-      "total_discharges_feat",
-      0.8398813116326276
+      -0.9833268449621136
     ],
     [
       "total_revenue_feat",
       "total_charges_feat",
-      0.7947836775070162
+      0.7803426657406857
+    ],
+    [
+      "beds_feat",
+      "total_discharges_feat",
+      0.7776238742913093
+    ],
+    [
+      "discharges_per_bed_feat",
+      "total_discharges_feat",
+      0.7002403135477737
     ]
   ],
   "recommended_features": [

@@ -1,7 +1,7 @@
 # Model Card: Rural Hospital Closure-Risk Prediction
 
-**Version**: 1.0  
-**Date**: 2026-06-28  
+**Version**: 2.0 (closure labels corrected; all results recomputed)  
+**Date**: 2027-01-01  
 **Authors**: ML Capstone Team  
 **Repository**: `rural-hospital-distress`
 
@@ -27,8 +27,8 @@ intervention decisions.
 - **Investment decisions**: The score is not a credit rating or investment signal.
 - **Regulatory action**: The model should not be the sole basis for licensure or
   reimbursement decisions.
-- **Non-rural hospitals**: The model is trained exclusively on rural hospitals
-  (HCRIS records with valid CCNs in the Sheps Center closure universe).
+- **Large hospitals**: The model is trained on non-federal hospitals with 150 beds or
+  fewer, a stand-in for "rural", plus every matched hospital on the Sheps closure list.
 
 ### 1.3 Published Outputs and Identifiers
 The repository publishes an interactive dashboard keyed by CMS Certification Number
@@ -39,12 +39,11 @@ all is a deliberate reproducibility choice, made on the following grounds:
 
 - CCNs and every input feature are already public (CMS HCRIS; UNC Sheps
   Center closure list). No non-public information is disclosed.
-- The scores are historical study outputs for 1997-2021 hospital-years, not
+- The published scores are historical study outputs for 2019-2021 hospital-years, not
   assessments of any facility's current condition.
-- This project's own headline result is that these scores do **not** reliably
-  identify closures out-of-sample across a policy shock (Section 3.2). They
-  should be read as a validation artifact, never as a statement that a named
-  hospital is likely to close.
+- The scores rank closures better than chance but miss most of them, and the calibrated
+  chances are too high (Section 3.2). They should be read as a validation artifact,
+  never as a statement that a named hospital is likely to close.
 
 Anyone reusing these outputs to characterize a specific, currently operating
 hospital is misusing them (see 1.2 Out-of-Scope Uses).
@@ -61,10 +60,7 @@ All models use isotonic calibration on out-of-fold predictions.
 
 **Estimator identity note**: The discrete-time hazard and the L2-penalized
 logistic are the same estimator family (both L2 logistic regression). The
-hazard adds year-specific intercepts. In every CV fold they produce identical
-per-fold metrics and share the same Optuna best objective (0.01864); they
-diverge only at the hold-out, where the year intercepts shift the hazard
-baseline (AUROC 0.6833 vs 0.7050). The "survival" headline is a framing of
+hazard adds year-specific intercepts. The "survival" headline is a framing of
 the linear model, not a distinct architecture.
 
 ---
@@ -73,12 +69,16 @@ the linear model, not a distinct architecture.
 
 - **Source**: HCRIS synthetic calendar-year hospital-level panel (1996-2023),
   joined with UNC Sheps Center Rural Hospital Closures database.
-- **Training window**: 1997-2018 (78,152 hospital-year rows, 127 positives).
-- **Hold-out window**: 2019-2021 (11,760 rows, 6 positives).
+- **Labels**: 186 of 198 Sheps closures matched to a CCN in the closure's own city,
+  checked against the CMS Provider of Services file. 12 are unmatched.
+- **Training window**: 1998-2017 (74,172 hospital-year rows, 249 positives).
+- **Left out**: 2018 (3,979 rows, 27 positives). Its two-year outcome overlaps the
+  hold-out's.
+- **Hold-out window**: 2019-2021 (11,838 rows, 33 positives from 27 hospitals).
 - **Prediction horizon**: K=2 years (target = closure/conversion within t+1..t+2).
 - **Feature lag**: t-1 (features settled through year t-1 only).
-- **Base rate (CV)**: 0.001625 (0.16%).
-- **Base rate (hold-out)**: 0.000510 (0.05%).
+- **Base rate (training)**: 0.003357 (0.34%).
+- **Base rate (hold-out)**: 0.002788 (0.28%).
 
 ### 2.1 Feature List
 
@@ -96,43 +96,45 @@ the linear model, not a distinct architecture.
 
 ## 3. Performance Metrics
 
-### 3.1 Temporal Cross-Validation (<=2018, 7 expanding-window folds)
+### 3.1 Temporal Cross-Validation (<=2017, expanding-window folds)
 
-| Model | CV PR-AUC | CV base rate | Lift over base |
+| Model | CV PR-AUC | Training base rate | Lift over base |
 |-------|-----------|-------------|----------------|
-| XGBoost | **0.1313** | 0.001625 | **80.8x** |
+| XGBoost | **0.0432** | 0.003357 | **12.9x** |
+| Discrete-time hazard | 0.0266 | 0.003357 | 7.9x |
+| L2-penalized logistic | 0.0263 | 0.003357 | 7.8x |
 
-*Note: The calibrated mean across all nine development folds (including
-the 2020 to 2021 fold) is 0.0514; the raw nine-fold mean is 0.1146. We
-headline the seven-fold (through 2018) figure because all
-hyperparameters were selected on those folds.*
-| L2-penalized logistic | 0.0365 | 0.001625 | 22.5x |
-| Discrete-time hazard | 0.0218 | 0.001625 | 13.4x |
+*Mean over folds of the best of 15 hyperparameter trials, on raw scores.*
 
-### 3.2 Held-Out Evaluation (2019-2021, scored ONCE)
+### 3.2 Held-Out Evaluation (2019-2021)
 
-| Model | Holdout PR-AUC | Holdout AUROC | Holdout Brier | Base rate |
-|-------|---------------|---------------|---------------|-----------|
-| Discrete-time hazard | 0.0011 | 0.6833 | 0.000530 | 0.000510 |
-| XGBoost | 0.0005 | 0.5000 | 0.000516 | 0.000510 |
-| L2-penalized logistic | 0.0009 | 0.7050 | 0.000569 | 0.000510 |
+| Model | Scores | PR-AUC | AUROC | Lift | Brier |
+|-------|--------|--------|-------|------|-------|
+| XGBoost | raw | 0.0160 | 0.8216 | 5.7x | - |
+| | calibrated | 0.0091 | 0.8037 | 3.3x | 0.002850 |
+| L2-penalized logistic | raw | 0.0119 | 0.8281 | 4.3x | - |
+| | calibrated | 0.0090 | 0.8272 | 3.2x | 0.002777 |
+| Discrete-time hazard | raw | 0.0122 | 0.8223 | 4.4x | - |
+| | calibrated | 0.0064 | 0.7728 | 2.3x | 0.002789 |
 
-**Critical caveat**: The hold-out contains only **6 positive cases** out of
-11,760 rows. All point estimates carry extremely wide uncertainty. At no
-operational threshold did any model identify any of the 6 true positives
-(sensitivity = 0 at all tested thresholds). This indicates that the models
-that showed discrimination in temporal CV (especially XGBoost, PR-AUC 0.13)
-**failed to generalise** to the 2019-2021 hold-out period.
+Base rate: 0.002788. On raw scores, the top 10% of hospital-years contains 10
+(XGBoost), 12 (logistic), and 13 (hazard) of the 33 positives.
 
-### 3.3 Why CV and Holdout Diverge
+**Caveats**:
 
-1. **Temporal distribution shift**: 2019-2021 includes the COVID-19 pandemic,
-   which altered hospital financial dynamics and closure patterns in ways not
-   present in the training data.
-2. **Very low base rate**: At 0.05%, the hold-out base rate is ~3x lower than
-   the CV base rate (0.16%), making discrimination harder.
-3. **Tiny positive count**: With 6 positives, the PR-AUC estimate has very
-   high variance: a single correctly-ranked positive can swing the metric.
+1. **Few positives.** Resampling hospitals gives a 95% range of 0.77 to 0.88 for
+   XGBoost's raw AUROC and 0.006 to 0.063 for its PR-AUC. The models cannot be told
+   apart.
+2. **Scored more than once.** The hold-out was first scored with the old, partly wrong
+   labels. Leaving 2018 out of training was decided after that.
+3. **Calibrated chances are too high.** Their averages are 3.3 (XGBoost), 1.8
+   (logistic), and 2.1 (hazard) times the rate that occurred.
+
+### 3.3 Why CV and Hold-out Differ
+
+CV lift is higher than hold-out lift for every model. Possible reasons are the
+selection of the best of 15 trials on the same folds, drift over time, and chance.
+This study does not separate them.
 
 ---
 
@@ -142,7 +144,7 @@ Fairness slices were computed by Census region, ownership category, bed-size
 tier, and payer-mix quartile on the hold-out predictions. Full results are
 in `reports/modeling/fairness_slices.csv`.
 
-**Important limitation**: With only 6 positives, per-slice metrics are
+**Important limitation**: With only 33 positives, per-slice metrics are
 extremely noisy and should not be used to draw definitive conclusions about
 disparate performance. The slices are presented for transparency and
 completeness only.
@@ -151,9 +153,9 @@ completeness only.
 
 ## 5. Interpretability
 
-SHAP analysis (XGBoost) and coefficient analysis (linear models) both identify
-**operating margin**, **occupancy rate**, and **volume/size** (beds,
-discharges) as the top predictive drivers, consistent with the published
+SHAP analysis (XGBoost) puts **occupancy rate**, **operating margin**, and **net patient
+revenue** first. The linear models put occupancy rate and net patient revenue first,
+followed by expense ratio and operating margin. These drivers appear in the published
 rural-hospital distress literature (Malone 2024; Holmes 2017).
 
 Full interpretability report: `reports/modeling/interpretability_report.md`.
@@ -162,20 +164,20 @@ Full interpretability report: `reports/modeling/interpretability_report.md`.
 
 ## 6. Limitations
 
-1. **Modest absolute signal**: Even the best CV PR-AUC (0.13 for XGBoost)
-   represents weak discrimination in absolute terms. Financial-cost-report
+1. **Modest absolute signal**: The best hold-out PR-AUC is 0.016. Most hospital-years
+   that the model ranks as risky are not followed by a closure. Financial-cost-report
    features alone capture only part of the closure-risk signal.
-2. **Hold-out failure**: No model achieved meaningful sensitivity on the
-   2019-2021 hold-out. The XGBoost model collapsed entirely (AUROC = 0.50).
-   **Sensitivity experiments support this being COVID-driven**: on a pre-COVID
-   holdout (2017-2018), models partially recovered (AUROC 0.73, PR-AUC 0.07,
-   20x lift). See `reports/modeling/sensitivity/comparison_report.md`.
+2. **Pandemic window**: The hold-out overlaps COVID-19. On a 2017-2018 hold-out the best
+   calibrated AUROC is 0.81 against 0.83, and the best lift 5.1x against 3.3x. The
+   windows differ in more than the pandemic, so its effect is not isolated. See
+   `reports/modeling/sensitivity/comparison_report.md`.
 3. **Proxy features**: Liquidity, rurality, and payer-mix columns are proxied
    from available HCRIS fields, not measured directly (no RUCA, no days-cash-
    on-hand, no market-poverty data).
-4. **Low positive count**: The entire labelled dataset contains only 133
-   positive hospital-years (127 in CV + 6 in hold-out), limiting the model's
-   ability to learn rare-event patterns.
+4. **Low positive count**: The modelable dataset contains 309 positive hospital-years
+   (249 in training, 27 in 2018, 33 in the hold-out), limiting the model's ability to
+   learn rare-event patterns. 12 closures could not be matched to a CCN, so their
+   hospitals may sit in the data as survivors.
 5. **Geographic proxy**: Census region is derived from the CCN prefix, not
    from the hospital's actual address. RUCA rurality codes are available only
    for closing hospitals (survivorship bias prevents their use as a feature).
@@ -187,24 +189,11 @@ Full interpretability report: `reports/modeling/interpretability_report.md`.
 
 ## 7. Failure Modes
 
-- **Systematic over-confidence in CV**: XGBoost's CV PR-AUC (0.13) far
-  exceeds its hold-out performance (0.0005), suggesting overfitting to
-  temporal patterns that did not persist.
-- **Calibration drift**: Isotonic calibration fitted on <=2018 predictions
-  may not transfer to 2019-2021 (different base rate and feature distribution).
-- **COVID confounding (well-supported, with caveats)**: The pandemic
-  (2020-2021) introduced unprecedented financial dynamics (CARES Act funding,
-  telehealth waivers, census declines) that broke the distress-to-closure
-  linkage. Pre-COVID sensitivity experiments (2017-2018 holdout) show models
-  recover to AUROC 0.73 with 20x lift, which is consistent with the feature
-  engineering being sound and the failure being attributable to regime change,
-  not model inadequacy. However, the pre-COVID holdout is also a strictly
-  easier task: base rate 0.37% versus 0.05%, and 29 positives versus 6. Part
-  of the apparent recovery reflects higher prevalence and more positives, not
-  regime difference alone. An alternative we cannot exclude is that the
-  non-linear model overfit temporal structure rather than being broken by
-  COVID specifically: XGBoost sits at exactly AUROC 0.50 on the holdout and
-  near chance (0.4997) in the 2020-2021 CV fold.
+- **Overstated risk**: Calibrated chances are 1.8 to 3.3 times too high on average.
+- **Missed closures**: At a 2% threshold XGBoost flags 1,102 hospital-years and finds 10
+  of 33 positives. The linear models find none at that threshold.
+- **Lost resolution**: Isotonic calibration leaves 12 to 23 distinct values, so it ties
+  thousands of hospital-years. Use raw scores for ranking.
 
 ---
 
@@ -212,7 +201,7 @@ Full interpretability report: `reports/modeling/interpretability_report.md`.
 
 ```bash
 # Full pipeline from cached data
-make features && make train && make evaluate && make explain && make score
+python run.py data crosswalk features train evaluate explain sensitivity findings
 
 # Or run individual phases directly
 python scripts/run_modeling.py          # Phase 4
@@ -222,4 +211,4 @@ python scripts/run_phase6_interpretability.py  # Phase 6
 
 **Seed**: 42 (all stochastic components).  
 **Software versions**: See `requirements.txt`.  
-**Data provenance**: HCRIS + Sheps Center (see `DECISIONS.md`).
+**Data provenance**: HCRIS + Sheps Center + CMS Provider of Services (see `DECISIONS.md`).

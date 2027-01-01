@@ -56,10 +56,12 @@ class LeakageSafePreprocessor(BaseEstimator, TransformerMixin):
         self.indicator_threshold = indicator_threshold
 
     def _ownership_cat(self, s: pd.Series) -> pd.Series:
-        mapping = {1: "NP", 2: "NP", 3: "NP",
-                   4: "FP", 5: "FP", 6: "FP", 7: "FP",
-                   8: "FED",
-                   9: "PUB", 10: "PUB", 11: "PUB", 13: "PUB", 14: "PUB", 15: "PUB"}
+        # HCRIS type of control: 1-2 nonprofit, 3-6 proprietary, 7 federal,
+        # 8-13 other government.
+        mapping = {1: "NP", 2: "NP",
+                   3: "FP", 4: "FP", 5: "FP", 6: "FP",
+                   7: "FED",
+                   **dict.fromkeys(range(8, 14), "PUB")}
         return s.map(mapping).fillna("UNK")
 
     def _impute(self, X: pd.DataFrame, own: pd.Series) -> pd.DataFrame:

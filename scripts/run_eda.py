@@ -17,6 +17,7 @@ Saves winsorized panel to /data/processed/.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -26,6 +27,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.features.geography import STATE_TO_REGION, ccn_to_state
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -75,55 +80,10 @@ OWNERSHIP_MAP = {
     13: "Public",
 }
 
-# Census region mapping (state → region)
-STATE_TO_REGION = {
-    # Northeast
-    'CT': 'Northeast', 'ME': 'Northeast', 'MA': 'Northeast', 'NH': 'Northeast',
-    'RI': 'Northeast', 'VT': 'Northeast', 'NJ': 'Northeast', 'NY': 'Northeast', 'PA': 'Northeast',
-    # Midwest
-    'IL': 'Midwest', 'IN': 'Midwest', 'MI': 'Midwest', 'OH': 'Midwest', 'WI': 'Midwest',
-    'IA': 'Midwest', 'KS': 'Midwest', 'MN': 'Midwest', 'MO': 'Midwest', 'NE': 'Midwest',
-    'ND': 'Midwest', 'SD': 'Midwest',
-    # South
-    'DE': 'South', 'FL': 'South', 'GA': 'South', 'MD': 'South', 'NC': 'South',
-    'SC': 'South', 'VA': 'South', 'DC': 'South', 'WV': 'South',
-    'AL': 'South', 'KY': 'South', 'MS': 'South', 'TN': 'South',
-    'AR': 'South', 'LA': 'South', 'OK': 'South', 'TX': 'South',
-    # West
-    'AZ': 'West', 'CO': 'West', 'ID': 'West', 'MT': 'West', 'NV': 'West',
-    'NM': 'West', 'UT': 'West', 'WY': 'West',
-    'AK': 'West', 'CA': 'West', 'HI': 'West', 'OR': 'West', 'WA': 'West',
-}
-
-# Census region mapping from CCN prefix (first 2 digits → state → region)
-# CCN: first 2 digits = state assignment code (01-55)
-CCN_PREFIX_TO_STATE = {
-    1: 'AL', 2: 'AK', 3: 'AZ', 4: 'AR', 5: 'CA', 6: 'CO', 7: 'CT', 8: 'DE',
-    9: 'DC', 10: 'FL', 11: 'GA', 12: 'HI', 13: 'ID', 14: 'IL', 15: 'IN',
-    16: 'IA', 17: 'KS', 18: 'KY', 19: 'LA', 20: 'ME', 21: 'MD', 22: 'MA',
-    23: 'MI', 24: 'MN', 25: 'MS', 26: 'MO', 27: 'MT', 28: 'NE', 29: 'NV',
-    30: 'NH', 31: 'NJ', 32: 'NM', 33: 'NY', 34: 'NC', 35: 'ND', 36: 'OH',
-    37: 'OK', 38: 'OR', 39: 'PA', 40: 'RI', 41: 'SC', 42: 'SD', 43: 'TN',
-    44: 'TX', 45: 'UT', 46: 'VT', 47: 'VA', 48: 'WA', 49: 'WV', 50: 'WI',
-    51: 'WY', 52: 'PR', 53: 'GU', 54: 'VI', 55: 'AS',
-}
-
-
-def ccn_to_state(ccn):
-    """Derive state from CCN prefix (first 2 digits)."""
-    try:
-        prefix = int(str(int(ccn))[:2])
-        return CCN_PREFIX_TO_STATE.get(prefix, None)
-    except (ValueError, TypeError):
-        return None
-
 
 def ccn_to_region(ccn):
-    """Derive Census region from CCN prefix."""
-    state = ccn_to_state(ccn)
-    if state is None:
-        return None
-    return STATE_TO_REGION.get(state, None)
+    """Census region from the CCN prefix; None for territories and unknown prefixes."""
+    return STATE_TO_REGION.get(ccn_to_state(ccn))
 
 
 def ruca_category(ruca):
@@ -846,10 +806,11 @@ for name, passed, detail in checks:
 report_lines.append("")
 report_lines.append("See `figures/eda/05_target_sanity_checks.png` for time-to-event and binary target distributions.")
 report_lines.append("")
-report_lines.append("**Sanity check results:** 6 of 7 checks pass. The targets are correctly defined:")
-report_lines.append("- The binary target (K=2) has a low but nonzero prevalence (0.136%), consistent with the known rarity of rural hospital closures")
+n_passed = sum(bool(c[1]) for c in checks)
+report_lines.append(f"**Sanity check results:** {n_passed} of {len(checks)} checks pass:")
+report_lines.append(f"- The binary target (K=2) has a low but nonzero prevalence ({overall_base_rate*100:.3f}%), consistent with the known rarity of rural hospital closures")
 report_lines.append("- No hospital-year is labeled after its closure year (post-closure rows were removed in Phase 2b)")
-report_lines.append("- 169 of 176 closing hospitals in HCRIS have feature history. 7 closing CCNs (320070, 440022, 190314, 30072, 30128, 30129, 370173) appear only in single or unsettled years, so their t-1 lagged features are NaN. These hospitals are correctly included in the panel but cannot serve as prediction points. This is a known data limitation, not an error — it reflects hospitals with minimal cost-report history before closure.")
+report_lines.append(f"- {closing_with_feats} of {len(closing_ccns)} closing hospitals in HCRIS have feature history. The other {len(closing_no_feats)} (CCNs {', '.join(str(int(c)).zfill(6) for c in sorted(closing_no_feats))}) appear only in single or unsettled years, so their t-1 lagged features are NaN. They stay in the panel but cannot serve as prediction points. This reflects their short cost-report history, not an error.")
 report_lines.append("- The survival target has no negative or impossible time-to-event values")
 report_lines.append("")
 report_lines.append("---")
@@ -971,7 +932,7 @@ report_lines.append(f"1. **Base rate is {overall_base_rate*100:.3f}%** (binary K
 report_lines.append("2. **Missingness** is concentrated in 2 features (days_cash_on_hand, fixed_cost_ratio_proxy) that should be dropped; all other features have <50% missingness and are imputable with fold-specific medians.")
 report_lines.append("3. **Outliers** are extreme in dollar/ratio features (near-zero denominators). Winsorization at 1st/99th percentiles is applied and saved.")
 report_lines.append("4. **Temporal cohort drift** is present (panel size, ownership mix, form-format changes ~2010). Temporal CV is mandatory.")
-report_lines.append("5. **6 of 7 target sanity checks pass** (the one 'failure' is a known data limitation: 7 closing hospitals have no usable feature history, correctly documented). The leakage-safe targets are correctly defined.")
+report_lines.append(f"5. **{n_passed} of {len(checks)} target sanity checks pass.** {len(closing_no_feats)} closing hospitals have no usable feature history, which is a data limitation.")
 report_lines.append("6. **Collinearity** is severe among dollar-volume features. Feature pruning is recommended for the penalized regression; trees can use the full set.")
 report_lines.append("")
 report_lines.append("All data-relevant decisions (imputation, winsorization, feature exclusions, cohort filters) are logged in DECISIONS.md.")
