@@ -14,39 +14,39 @@
 
 | model | cv_rmse_mean | cv_rmse_std | cv_mae_mean | cv_r2_mean | cv_r2_std | cv_pearson_mean | n_folds | test_rmse | test_mae | test_r2 | test_pearson_r | test_mean_residual |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| elasticnet | 0.4183 | 0.0339 | 0.3121 | 0.0042 | 0.0168 | 0.1056 | 5 | 0.3835 | 0.2913 | 0.0108 | 0.1209 | -0.0239 |
-| xgboost | 0.4210 | 0.0350 | 0.3118 | -0.0083 | 0.0236 | 0.0667 | 5 | 0.3796 | 0.2877 | 0.0308 | 0.1918 | -0.0248 |
+| elasticnet | 0.7084 | 0.0625 | 0.5188 | 0.0142 | 0.0303 | 0.1755 | 5 | 0.5736 | 0.4378 | 0.0018 | 0.1418 | 0.0615 |
+| xgboost | 0.7070 | 0.0578 | 0.5184 | 0.0171 | 0.0330 | 0.1767 | 5 | 0.5655 | 0.4306 | 0.0297 | 0.2064 | 0.0651 |
 
 ## Held-out test results (one-time)
 
 | model | rmse | mae | r2 | pearson_r | mean_residual | n | target_mean | target_std |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| xgboost | 0.3796 | 0.2877 | 0.0308 | 0.1918 | -0.0248 | 222 | 14.9770 | 0.3856 |
-| elasticnet | 0.3835 | 0.2913 | 0.0108 | 0.1209 | -0.0239 | 222 | 14.9770 | 0.3856 |
+| xgboost | 0.5655 | 0.4306 | 0.0297 | 0.2064 | 0.0651 | 241 | 16.0390 | 0.5741 |
+| elasticnet | 0.5736 | 0.4378 | 0.0018 | 0.1418 | 0.0615 | 241 | 16.0390 | 0.5741 |
 
 ## Best hyperparameters
 
-**xgboost**: best mean R² = -0.0083
+**xgboost**: best mean R² = 0.0171
 
 ```json
 {
   "n_estimators": 131,
   "max_depth": 4,
-  "learning_rate": 0.009641859107499061,
+  "learning_rate": 0.009641859107499047,
   "subsample": 0.6480436065939664,
-  "colsample_bytree": 0.6429271542225496,
+  "colsample_bytree": 0.6429271542225495,
   "min_child_weight": 14,
-  "reg_alpha": 0.01419281556594688,
-  "reg_lambda": 0.125218851362837
+  "reg_alpha": 0.014192815565946855,
+  "reg_lambda": 0.12521885136283706
 }
 ```
 
-**elasticnet**: best mean R² = 0.0042
+**elasticnet**: best mean R² = 0.0142
 
 ```json
 {
-  "alpha": 0.29731820838102996,
-  "l1_ratio": 0.013176732463340557
+  "alpha": 0.0360351782010717,
+  "l1_ratio": 0.39093885117383365
 }
 ```
 

@@ -180,9 +180,10 @@ class TestNarratives:
         assert "does not" in msg.lower() or "not" in msg.lower()
 
     def test_methodology_includes_representativeness_pointer(self):
-        msg = methodology_block(50, ["occupancy", "margin"], 1107, 1378)
+        msg = methodology_block(50, ["occupancy", "margin"], 1107, 1378, "July 2024 to June 2025")
         assert "REPRESENTATIVENESS_REVIEW" in msg
         assert "1107" in msg
+        assert "July 2024 to June 2025" in msg
 
     def test_reporting_completeness_line(self):
         assert reporting_completeness_line(3) == "3 of 3 key quality measures reported to CMS this refresh"
@@ -217,3 +218,11 @@ class TestRealData:
         # Most peers should share Beatrice's ownership.
         same_ownership = (peers["ownership"] == target_ownership).mean()
         assert same_ownership > 0.7
+
+    def test_regions_follow_the_census_bureau(self, real_data_present):
+        """The table this module had before put Alabama in the Northeast."""
+        u = load_universe_with_all_quality().groupby("state")["census_region"].unique()
+        assert list(u["AL"]) == ["South"]
+        assert list(u["NE"]) == ["Midwest"]
+        assert list(u["CA"]) == ["West"]
+        assert list(u["NY"]) == ["Northeast"]

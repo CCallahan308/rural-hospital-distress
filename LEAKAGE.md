@@ -175,8 +175,8 @@ quality panel and records the new checks specific to it.
 ### Outcome window vs. feature year (cross-sectional L1 analog)
 
 The CMS Provider Data Catalog publishes only the latest refresh of
-`Hybrid_HWR`. The current refresh's claims window is **2023-07-01 to
-2024-06-30** (recorded in the panel's `outcome_start_date` /
+`Hybrid_HWR`. The current refresh's claims window is **2024-07-01 to
+2025-06-30** (recorded in the panel's `outcome_start_date` /
 `outcome_end_date` columns). To prevent the outcome's own claims window from
 leaking into features, every CAH's features are taken from the most recent
 **settled** HCRIS year at or before

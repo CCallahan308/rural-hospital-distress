@@ -38,6 +38,7 @@ import pandas as pd
 from src import config
 from src.data.acquire_cms_quality import get_cms_quality_path
 from src.features.build_cah_quality_panel import _parse_score, normalize_ccn
+from src.features.geography import STATE_TO_REGION, ccn_to_state
 from src.utils import get_logger
 
 log = get_logger(__name__)
@@ -122,9 +123,8 @@ def load_universe_with_all_quality(
 
     # --- Join + census region ----------------------------------------------
     df = panel.merge(star, on="ccn", how="left").merge(hwm, on="ccn", how="left")
-    # Census region from CCN prefix (avoids importing geography's full add_geography
-    # side-effects; the simple prefix→region map is enough for matching).
-    df["census_region"] = df["ccn"].map(_ccn_to_census_region)
+    df["census_region"] = df["ccn"].map(
+        lambda ccn: STATE_TO_REGION.get(ccn_to_state(ccn), "Unknown"))
 
     log.info(
         "Universe loaded: %d CAHs | HWR reported %d | HCAHPS star %d | HWM %d",
@@ -132,32 +132,6 @@ def load_universe_with_all_quality(
         df["hybrid_hwm"].notna().sum(),
     )
     return df
-
-
-# CMS state-code (CCN first 2 digits) → Census region. Mirrors the map in
-# src/features/geography.py but kept local so this module is self-contained
-# for the profile product.
-_STATE_CODE_TO_REGION: dict[str, str] = {}
-_REGION_MAP = {
-    "Northeast": ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10",
-                  "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
-                  "21", "22", "23", "24", "25", "33", "34", "36", "42", "44", "50"],
-    "Midwest": ["26", "27", "28", "29", "30", "31", "32", "35", "37", "38",
-                "39", "40", "41", "46", "47", "55"],
-    "South": ["48", "49", "51", "52", "53", "54"],
-    "West": ["43", "45", "56"],
-    "Territory": ["60", "66", "72", "78"],
-}
-for region, codes in _REGION_MAP.items():
-    for code in codes:
-        _STATE_CODE_TO_REGION[code] = region
-
-
-def _ccn_to_census_region(ccn: str) -> str:
-    """Map a CCN's first 2 digits (state code) to a Census region label."""
-    if not isinstance(ccn, str) or len(ccn) < 2:
-        return "Unknown"
-    return _STATE_CODE_TO_REGION.get(ccn[:2], "Unknown")
 
 
 # ---------------------------------------------------------------------------

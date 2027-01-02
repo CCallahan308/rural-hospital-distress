@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Final
 
 import requests
 
@@ -16,16 +15,6 @@ from src import config
 from src.utils import get_logger, is_valid_file
 
 log = get_logger(__name__)
-
-#: Default browser-like User-Agent; some servers reject default urllib UA.
-USER_AGENT: Final[str] = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/124.0.0.0 Safari/537.36"
-)
-
-#: Default request headers.
-DEFAULT_HEADERS: Final[dict[str, str]] = {"User-Agent": USER_AGENT}
 
 
 def resolve_url(url: str, session: requests.Session) -> str:
@@ -43,12 +32,12 @@ def resolve_url(url: str, session: requests.Session) -> str:
         An open :class:`requests.Session`.
     """
     # Try HEAD first (cheap); fall back to GET if it doesn't redirect.
-    resp = session.head(url, headers=DEFAULT_HEADERS, allow_redirects=True, timeout=config.HTTP_TIMEOUT)
+    resp = session.head(url, allow_redirects=True, timeout=config.HTTP_TIMEOUT)
     if resp.url != url:
         return resp.url
 
     # HEAD didn't redirect → try a minimal GET.
-    headers = {**DEFAULT_HEADERS, "Range": "bytes=0-0"}
+    headers = {"Range": "bytes=0-0"}
     resp = session.get(url, headers=headers, allow_redirects=True, timeout=config.HTTP_TIMEOUT, stream=True)
     resp.close()
     return resp.url
@@ -112,7 +101,6 @@ def download_file(
     target_dir = Path(dest_dir) if dest_dir is not None else config.DATA_RAW_DIR
 
     session = requests.Session()
-    session.headers.update(DEFAULT_HEADERS)
 
     resolved_url = resolve_url(url, session)
 

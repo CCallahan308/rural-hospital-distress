@@ -13,11 +13,11 @@ Information) and HCRIS cost reports. No non-public field appears in any of them.
 | File | Why this one |
 |---|---|
 | `CAH_Profile_281364_beatrice_community_hospital_health_cente.pdf` | Reports all 3 key measures. Shows the profile when every measure is available. |
-| `CAH_Profile_281306_kearney_county_health_services_hospital.pdf` | A 10-bed hospital. Shows the layout holds for the smallest CAHs. |
-| `CAH_Profile_281327_cozad_community_hospital.pdf` | Sits at the 100th percentile on readmission. Shows how the narrative handles an unfavorable result without either softening it or overstating it. |
+| `CAH_Profile_281306_kearney_county_health_services_hospital.pdf` | A 10-bed hospital, at the 87th percentile of its peers on readmission. Shows how the narrative handles an unfavorable result. |
+| `CAH_Profile_281327_cozad_community_hospital.pdf` | At the 40th percentile on readmission, without a patient survey score. Shows an average result. |
 
 These are illustrative outputs, not assessments of the named hospitals. The measures are
-whatever CMS published in the 2024Q2 refresh; the peer comparison is descriptive, and the
+what CMS published in November 2026, for July 2024 to June 2025; the peer comparison is descriptive, and the
 methodology page in each PDF states its own limits.
 
 ## How the peer group is built
@@ -30,7 +30,7 @@ so it carries little discriminating information.
 
 ## Known limitation
 
-Nationally, 1,107 of 1,378 CAHs (80%) report Hybrid_HWR. Non-reporting CAHs are
+Nationally, 1,202 of 1,386 CAHs (87%) report Hybrid_HWR. Non-reporting CAHs are
 systematically smaller and lower-volume, so any conclusion drawn from these profiles
 applies to the reporting subset rather than to all CAHs. The full disclosure is in
 [`reports/REPRESENTATIVENESS_REVIEW.md`](../REPRESENTATIVENESS_REVIEW.md).
@@ -50,10 +50,8 @@ python scripts/generate_cah_profile.py --state NE \
     --prepared-by "Name" --contact "email"
 ```
 
-Requires `make quality` to have built the panel first. CMS changes the dataset hash in each
-quarterly refresh, so `src/config.py::CMS_QUALITY_DATASETS` needs re-resolving from the PDC
-metadata API (see [`scripts/audit_cah_coverage.py`](../../scripts/audit_cah_coverage.py))
-before a rebuild against new data.
+Run `python run.py quality` first. It downloads Medicare's current release, so newer runs can
+give other numbers.
 
 Builder code: [`src/profiles/peer_matching.py`](../../src/profiles/peer_matching.py),
 [`narrative.py`](../../src/profiles/narrative.py),

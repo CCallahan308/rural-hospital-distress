@@ -22,6 +22,8 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 
+from src import config
+
 
 def _is_nan(v) -> bool:
     try:
@@ -246,6 +248,7 @@ def methodology_block(
     match_criteria: Iterable[str],
     n_universe_reporting: int,
     n_universe_total: int,
+    period: str,
 ) -> str:
     """The 3-sentence methodology + limits paragraph for page 2.
 
@@ -258,8 +261,9 @@ def methodology_block(
         f"Peer group: {n_peers} most-similar Critical Access Hospitals nationally, "
         f"matched on {criteria_str} via standardized-distance matching (deterministic; "
         "no random sampling; your hospital is excluded from its own peer set). "
-        f"All quality measures come from the CMS Provider Data Catalog refresh through "
-        f"2024Q2; financial features from HCRIS cost reports settled through FY2022. "
+        f"All quality measures come from the CMS Provider Data Catalog (readmission and "
+        f"mortality rates for {period}); financial features from HCRIS cost reports settled "
+        f"through FY{config.OUTCOME_FEATURE_YEAR_CUTOFF}. "
         f"Nationally {n_universe_reporting} of {n_universe_total} CAHs "
         f"({reporting_rate:.0f}%) report Hybrid_HWR — non-reporting CAHs are "
         "systematically smaller and lower-volume, so conclusions apply to the "

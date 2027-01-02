@@ -27,9 +27,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import requests
+
 from src import config
 from src.data.download import download_file
-from src.utils import get_logger
+from src.utils import get_logger, is_valid_file
 
 log = get_logger(__name__)
 
@@ -42,6 +44,18 @@ def get_cms_quality_dir() -> Path:
 def get_cms_quality_path(filename: str) -> Path:
     """Return the expected cached path for a single CMS quality CSV."""
     return get_cms_quality_dir() / filename
+
+
+def current_url(dataset_id: str) -> str:
+    """Look up the download URL of a dataset's latest refresh."""
+    resp = requests.get(config.CMS_QUALITY_METADATA_URL.format(dataset_id=dataset_id),
+                        timeout=config.HTTP_TIMEOUT)
+    resp.raise_for_status()
+    urls = [d.get("downloadURL", "") for d in resp.json().get("distribution", [])]
+    urls = [u for u in urls if u.startswith("https://data.cms.gov/") and u.endswith(".csv")]
+    if len(urls) != 1:
+        raise RuntimeError(f"Dataset {dataset_id}: expected one CSV link, found {len(urls)}")
+    return urls[0]
 
 
 def download_cms_quality(*, overwrite: bool = False) -> Path:
@@ -65,10 +79,13 @@ def download_cms_quality(*, overwrite: bool = False) -> Path:
     dest_dir = get_cms_quality_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
 
-    for filename, url in config.CMS_QUALITY_DATASETS.items():
+    for filename, dataset_id in config.CMS_QUALITY_DATASETS.items():
         dest_path = dest_dir / filename
+        if is_valid_file(dest_path) and not overwrite:
+            log.info("CMS quality: %s is cached", filename)
+            continue
         log.info("CMS quality: acquiring %s", filename)
-        download_file(url, dest_path=dest_path, overwrite=overwrite)
+        download_file(current_url(dataset_id), dest_path=dest_path, overwrite=overwrite)
 
     # Log provenance summary.
     files = sorted(dest_dir.glob("*.csv"))

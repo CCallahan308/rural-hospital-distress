@@ -1,9 +1,9 @@
 # Representativeness Review — Reporting vs Non-Reporting CAHs
 
-**Date**: 2026-07-14
+**Date**: 2026-07-14, numbers updated 2027-01-02
 **Status**: ⚠️ **Material skew confirmed** — the modelled subset is NOT a random sample of the CAH universe.
 
-This document answers the question: *are the 1,107 CAHs with a valid `Hybrid_HWR` outcome representative of all 1,378 CAHs in the universe, or does the ~20% with suppressed outcomes differ systematically?* This matters because the regression model in `reports/quality/` is trained only on the 1,107 reporting CAHs, so its conclusions only generalize to non-reporting CAHs if the two groups are similar. They are not.
+This document answers the question: *are the 1,202 CAHs with a valid `Hybrid_HWR` outcome representative of all 1,386 CAHs in the universe, or does the ~13% with suppressed outcomes differ systematically?* This matters because the regression model in `reports/quality/` is trained only on the 1,202 reporting CAHs, so its conclusions only generalize to non-reporting CAHs if the two groups are similar. They are not.
 
 ---
 
@@ -11,9 +11,9 @@ This document answers the question: *are the 1,107 CAHs with a valid `Hybrid_HWR
 
 | Group | n | % of universe |
 |---|---|---|
-| **Reporting** (Hybrid_HWR non-NaN) | 1,107 | 80.3% |
-| **Non-reporting** (Hybrid_HWR suppressed) | 271 | 19.7% |
-| Total CAH universe | 1,378 | 100% |
+| **Reporting** (Hybrid_HWR non-NaN) | 1,202 | 86.7% |
+| **Non-reporting** (Hybrid_HWR suppressed) | 184 | 13.3% |
+| Total CAH universe | 1,386 | 100% |
 
 ---
 
@@ -23,13 +23,13 @@ The non-reporting CAHs are systematically **smaller, less utilized, and more fin
 
 | Feature | Reporting (mean) | Non-reporting (mean) | Direction |
 |---|---|---|---|
-| `beds_feat` | 22.2 | 18.8 | Non-reporting ~15% smaller |
-| `occupancy_rate_feat` | **0.193** | **0.062** | **Non-reporting 3× lower occupancy** |
-| `operating_margin_feat` | −0.072 | −0.192 | Non-reporting more distressed |
-| `total_margin_feat` | 0.66 | 0.93 | (mixed signal; total margin includes non-operating items) |
-| `liquidity_ratio_proxy_feat` | 1.97 | 1.56 | Non-reporting thinner liquidity |
+| `beds_feat` | 22.1 | 18.3 | Non-reporting ~17% smaller |
+| `occupancy_rate_feat` | **0.183** | **0.064** | **Non-reporting 3× lower occupancy** |
+| `operating_margin_feat` | −0.074 | −0.251 | Non-reporting more distressed |
+| `total_margin_feat` | 0.67 | 1.01 | (mixed signal; total margin includes non-operating items) |
+| `liquidity_ratio_proxy_feat` | 1.95 | 1.47 | Non-reporting thinner liquidity |
 
-The occupancy gap is the most striking: a 3× difference (0.19 vs 0.06) reflects the fact that many non-reporting CAHs have so few inpatient cases that CMS suppresses their readmission measure for insufficient volume ("Too Few Cases"). **The selection mechanism is directly tied to the outcome's denominator** — small-volume hospitals can't produce a stable readmission rate, so they drop out of the public data.
+The occupancy gap is the most striking: a 3× difference (0.18 vs 0.06) reflects the fact that many non-reporting CAHs have so few inpatient cases that CMS suppresses their readmission measure for insufficient volume ("Too Few Cases"). **The selection mechanism is directly tied to the outcome's denominator** — small-volume hospitals can't produce a stable readmission rate, so they drop out of the public data.
 
 ## Regional skew
 
@@ -37,23 +37,22 @@ Reporting rate varies sharply by Census region:
 
 | Region | Reporting rate | n |
 |---|---|---|
-| Midwest | **88.6%** | 572 |
-| Territory | 84.1% | 113 |
-| Northeast | 83.3% | 102 |
-| South | 76.2% | 307 |
-| **West** | **65.5%** | 284 |
+| Midwest | **94.9%** | 628 |
+| Northeast | 93.9% | 82 |
+| West | 80.3% | 305 |
+| **South** | **76.5%** | 371 |
 
-The West is underrepresented (only 65.5% of Western CAHs report vs 88.6% of Midwestern CAHs). This is consistent with Western CAHs being on average smaller and more remote (frontier designations, lower population density → lower volume → more suppression).
+The South and the West are underrepresented. The first version of this table used a wrong region lookup and listed 113 hospitals under "Territory".
 
 ## Ownership mix
 
-Ownership distribution differs less dramatically than size/region, but there are smaller signals — e.g. the 9 Government-Federal CAHs report at only 22% (2/9), and the 11 Government-State CAHs report at only 36% (4/11). These are small cells, so treat with caution.
+Ownership distribution differs less dramatically than size/region, but there are smaller signals — e.g. the 9 Government-Federal CAHs report at only 33% (3/9), and the 10 Government-State CAHs report at only 40% (4/10). These are small cells, so treat with caution.
 
 ---
 
 ## What this means for the modeling results
 
-The regression results in `reports/quality/modeling_report.md` (XGBoost R²≈0.03, ElasticNet R²≈0.01 on the test set) **describe the relationship between financial features and Hybrid_HWR among the 1,107 reporting CAHs only**. Three implications:
+The regression results in `reports/quality/modeling_report.md` (XGBoost R²≈0.03, ElasticNet R²≈0.00 on the test set) **describe the relationship between financial features and Hybrid_HWR among the 1,202 reporting CAHs only**. Three implications:
 
 1. **No causal claim about non-reporting CAHs.** The smallest, lowest-occupancy, most-frontier CAHs are absent from the training data. Any prediction or interpretation we make does *not* necessarily extend to them. A statement like "low operating margin is associated with higher readmission" applies to reporting CAHs; for non-reporting CAHs we have no outcome data to test it.
 
@@ -67,7 +66,7 @@ The regression results in `reports/quality/modeling_report.md` (XGBoost R²≈0.
 
 Any writeup of the CAH quality modeling should include, verbatim or paraphrased:
 
-> "The model is trained on the 1,107 CAHs (80.3% of the universe) with a non-suppressed Hybrid_HWR outcome. The 271 non-reporting CAHs are systematically smaller (mean 18.8 vs 22.2 beds), lower-occupancy (0.06 vs 0.19, a 3× gap), and more financially distressed (operating margin −0.19 vs −0.07) than the reporting subset, and they are concentrated in the West. Conclusions therefore apply to the reporting subset and may not generalize to the smallest, lowest-volume, most frontier CAHs."
+> "The model is trained on the 1,202 CAHs (86.7% of the universe) with a non-suppressed Hybrid_HWR outcome. The 184 non-reporting CAHs are systematically smaller (mean 18.3 vs 22.1 beds), lower-occupancy (0.06 vs 0.18, a 3× gap), and more financially distressed (operating margin −0.25 vs −0.07) than the reporting subset, and they are most common in the South. Conclusions therefore apply to the reporting subset and may not generalize to the smallest, lowest-volume, most frontier CAHs."
 
 ## Possible mitigations (future work, not done here)
 
@@ -89,4 +88,4 @@ rep = p[p['outcome_reported']==1]; non = p[p['outcome_reported']==0]
 # ... groupby / describe / crosstab as above
 ```
 
-Generated 2026-07-14 against the panel built by `make quality`.
+Regenerated 2027-01-02 against the panel built by `make quality`.

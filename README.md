@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/CCallahan308/rural-hospital-distress/actions/workflows/ci.yml/badge.svg)](https://github.com/CCallahan308/rural-hospital-distress/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11-blue.svg)
-![Tests](https://img.shields.io/badge/tests-184%20passing-brightgreen.svg)
+![Tests](https://img.shields.io/badge/tests-194%20passing-brightgreen.svg)
 ![Code style](https://img.shields.io/badge/lint-ruff-000000.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
@@ -291,15 +291,15 @@ most-similar peers nationally (standardized-distance matching on occupancy, oper
 margin, payer mix, ownership, Census region) and renders a two-page profile PDF comparing
 CMS quality measures against that peer group.
 
-Its results predate the January 2027 correction and have not been recomputed. It does not use
-the closure matches, but it does use the ownership and region lookups.
+It was rerun in January 2027 on Medicare's November 2026 release (readmissions from July 2024
+to June 2025) and with corrected region and ownership tables.
 
 It shares the HCRIS panel with the closure model but is a different problem — cross-sectional
 regression, not rare-event temporal prediction — so it is evaluated separately.
 
 **It also produced a second negative result.** The regression predicting a hospital's
-Hybrid_HWR readmission rate from its financial profile is weak: test R² of 0.031 for
-XGBoost, 0.011 for elasticnet. Financial structure does not predict readmission
+Hybrid_HWR readmission rate from its financial profile is weak: test R² of 0.030 for
+XGBoost, 0.002 for elasticnet. Financial structure does not predict readmission
 performance in this data. The *benchmarking* is useful; the *prediction* is not, and the
 report says so.
 
@@ -310,7 +310,7 @@ report says so.
 | Quality panel construction | [`src/features/build_cah_quality_panel.py`](src/features/build_cah_quality_panel.py) |
 | Regression results (the weak ones) | [`reports/quality/modeling_report.md`](reports/quality/modeling_report.md) |
 | Three sample profiles | [`reports/profiles/`](reports/profiles/) |
-| Coverage caveat: only 80% of CAHs report | [`reports/REPRESENTATIVENESS_REVIEW.md`](reports/REPRESENTATIVENESS_REVIEW.md) |
+| Coverage caveat: only 87% of CAHs report | [`reports/REPRESENTATIVENESS_REVIEW.md`](reports/REPRESENTATIVENESS_REVIEW.md) |
 
 Build it with `python run.py quality`.
 
@@ -327,7 +327,7 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt && pip install -e .
 
 ruff check .          # lint
-python run.py test    # 184 passed / 5 skipped with data built; 164 / 25 on a fresh clone
+python run.py test    # 194 passed with all data built; 168 / 26 skipped on a fresh clone
 python run.py all     # data -> crosswalk -> features -> train -> evaluate -> explain -> dashboard -> sensitivity
 ```
 
@@ -351,12 +351,9 @@ stating rather than hiding:
 
 | Environment | Result |
 |---|---|
-| Full install + built closure data (`python run.py data crosswalk features`) | **184 passed**, 5 skipped |
-| Full install, fresh clone, no data | 164 passed, 25 skipped |
-| **CI** — lightweight stack, fresh clone, no data | **144 passed, 25 skipped** |
-
-The 5 skips in the first row need the CMS quality file used by the second study, which was
-not available for that run.
+| Full install + built closure data (`python run.py all quality`) | **194 passed**, 0 skipped |
+| Full install, fresh clone, no data | 168 passed, 26 skipped |
+| **CI** — lightweight stack, fresh clone, no data | **148 passed, 26 skipped** |
 
 Two independent things shrink the number, and neither is a failure:
 
@@ -369,9 +366,9 @@ Two independent things shrink the number, and neither is a failure:
    model bundles skip themselves and say so. Run `-ra` (CI does) and every skip prints
    its reason.
 
-So a green CI run reads `144 passed, 25 skipped`, and every skip names what it wants.
+So a green CI run reads `148 passed, 26 skipped`, and every skip names what it wants.
 
-The `tests-184` badge is a static shields.io image — nothing derives it from a run, so
+The `tests-194` badge is a static shields.io image — nothing derives it from a run, so
 treat it as a claim to verify rather than as evidence. The CI badge beside it is live.
 
 ---
@@ -385,7 +382,7 @@ src/        Library code
 run.py      Cross-platform task runner (`python run.py --list`)
 scripts/    Pipeline entry points (run via run.py targets)
 notebooks/  Intentionally no notebooks — see notebooks/README.md for why
-tests/      189 tests (data-dependent ones skip on a fresh clone), including the
+tests/      194 tests (data-dependent ones skip on a fresh clone), including the
             leakage, temporal-boundary, calibration, in-sample-fit, and
             task-runner checks
 reports/    Paper, model card, executive brief, figures, hold-out and sensitivity results

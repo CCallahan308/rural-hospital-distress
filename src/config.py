@@ -57,32 +57,24 @@ POS_URL: str = (
 )
 
 #: CMS Provider Data Catalog (PDC) hospital quality datasets used by the CAH
-#: quality pivot. Each entry maps a local filename to its current PDC download
-#: URL. The PDC only serves the latest refresh; URLs are versioned by a hash
-#: and timestamp that change with each quarterly refresh, so when a refresh
-#: lands these must be re-resolved from the PDC metadata API. The four
+#: quality pivot, as local filename -> PDC dataset ID. The PDC only serves the
+#: latest refresh, under a URL that changes every quarter, so the URL is looked
+#: up by ID when the files are downloaded. The four
 #: datasets are: (1) Hospital General Information — defines the CAH universe;
 #: (2) Unplanned Hospital Visits — carries the Hybrid_HWR outcome;
 #: (3) Complications and Deaths — secondary outcomes (Hybrid_HWM mortality);
 #: (4) HCAHPS — patient experience (secondary outcomes, audited for coverage).
 CMS_QUALITY_DATASETS: dict[str, str] = {
-    "Hospital_General_Information.csv": (
-        "https://data.cms.gov/provider-data/sites/default/files/resources/"
-        "893c372430d9d71a1c52737d01239d47_1777413958/Hospital_General_Information.csv"
-    ),
-    "Unplanned_Hospital_Visits-Hospital.csv": (
-        "https://data.cms.gov/provider-data/sites/default/files/resources/"
-        "30edc1d0417a34b58affcc2495a02b0a_1777413968/Unplanned_Hospital_Visits-Hospital.csv"
-    ),
-    "Complications_and_Deaths-Hospital.csv": (
-        "https://data.cms.gov/provider-data/sites/default/files/resources/"
-        "6af7c44d77436e5a1caac3ce39a83fe9_1777413950/Complications_and_Deaths-Hospital.csv"
-    ),
-    "HCAHPS-Hospital.csv": (
-        "https://data.cms.gov/provider-data/sites/default/files/resources/"
-        "78a50346fbe828ea0ce2837847af6a7c_1777413952/HCAHPS-Hospital.csv"
-    ),
+    "Hospital_General_Information.csv": "xubh-q36u",
+    "Unplanned_Hospital_Visits-Hospital.csv": "632h-zaca",
+    "Complications_and_Deaths-Hospital.csv": "ynj2-r877",
+    "HCAHPS-Hospital.csv": "dgck-syfz",
 }
+
+#: PDC metadata of one dataset, including its current download URL.
+CMS_QUALITY_METADATA_URL: str = (
+    "https://data.cms.gov/provider-data/api/1/metastore/schemas/dataset/items/{dataset_id}"
+)
 
 #: Subdirectory under ``DATA_RAW_DIR`` where the CMS quality CSVs live.
 CMS_QUALITY_DIRNAME: str = "cms_quality"
@@ -92,7 +84,7 @@ CAH_QUALITY_OUTCOME_MEASURE: str = "Hybrid_HWR"
 
 #: The most recent HCRIS feature year that is safe to pair with the current
 #: Hybrid_HWR outcome refresh. The PDC's Hybrid_HWR is computed from a claims
-#: window running approximately Jul 2023 – Jun 2024; to prevent the outcome's
+#: window running Jul 2024 – Jun 2025; to prevent the outcome's
 #: own claims window from leaking into the features, the feature year must
 #: precede that window. HCRIS FY 2022 is fully settled by mid-2024 and its
 #: claims window precedes the outcome window, so 2022 is the cutoff. This is

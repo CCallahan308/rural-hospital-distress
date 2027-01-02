@@ -6,7 +6,7 @@
 # `pytest -q` collect and pass, so CI stays fast.
 #
 # Tests that need the heavy stack skip themselves via pytest.importorskip.
-# A green run without data/ reads: 144 passed, 25 skipped.
+# A green run without data/ reads: 148 passed, 26 skipped.
 #
 # Keep this in sync by running, in a clean venv:
 #     pip install -r requirements-ci.txt && pytest -q

@@ -83,7 +83,7 @@ class ProfileData:
     state: str
     ownership: str
     beds: float
-    vintage: str  # e.g. "CMS PDC refresh through 2024Q2"
+    vintage: str  # the period of the rates, e.g. "2024-07-01 to 2025-06-30"
     generated_date: str
 
     # Outcomes (target + percentile in its 50-peer group)

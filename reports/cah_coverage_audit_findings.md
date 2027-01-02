@@ -1,5 +1,8 @@
 # CAH Quality Outcome — Coverage Audit Findings
 
+> This is the record of how the outcome was chosen, on the April 2026 release. The study was
+> rerun on the November 2026 release: 1,202 of 1,386 CAHs (86.7%) now have a Hybrid_HWR.
+
 **Date**: 2026-07-13
 **Question**: Which of HCAHPS, PSI-90, or readmissions is the best *outcome*
 for the CAH quality pivot, given CAH reporting coverage in public data?

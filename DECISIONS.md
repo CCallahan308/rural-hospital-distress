@@ -580,7 +580,7 @@ Pivoted to predicting `hybrid_hwr` (CAH hospital-wide 30-day
 readmission) as a regression target on the cross-sectional panel.
 Cross-sectional GroupKFold (5 folds by ccn) + one-time 20% test
 carve. Models: xgboost + elasticnet. Metrics: R², RMSE, MAE, Pearson.
-Test R²: xgboost=0.031, elasticnet=0.011.
+Test R²: xgboost=0.031, elasticnet=0.011 (rerun on 2027-01-02, see below).
 
 ---
 
@@ -626,7 +626,6 @@ Test R²: xgboost=0.031, elasticnet=0.011.
 - **Rationale:** Both agree with the Provider of Services file. The old tables put some
   hospitals in the wrong region and some for-profit hospitals under nonprofit, which
   affected the fairness slices and the ownership-based imputation.
-- **Not recomputed:** the CAH quality study, which also uses these lookups.
 
 ## 2027-01-01: The COVID explanation is withdrawn
 
@@ -637,3 +636,15 @@ Test R²: xgboost=0.031, elasticnet=0.011.
 - **K=1 run:** The hazard model's calibration failed the guard (rank correlation 0.77,
   minimum 0.95). The guard is unchanged, and that model is left out of that run's results.
 - **Supersedes:** D-5-06 and D-5-07.
+
+## 2027-01-02: CAH quality study rerun on the current Medicare release
+
+- **Decision:** Look up each file's download link by its dataset ID, rerun the study on the
+  November 2026 release, and use the shared state and region tables in peer matching.
+- **Rationale:** Medicare replaces the links every quarter, so the saved ones answered 404.
+  Peer matching had its own region table, which put for example Alabama in the Northeast.
+- **Result:** Test R² is 0.030 (XGBoost) and 0.002 (elastic net). The conclusion stands:
+  cost-report data does not predict readmission rates here.
+- **Limit:** The new release covers July 2024 to June 2025, the old one July 2023 to June
+  2024. Differences from the old results mix new data with the corrected tables. Features
+  still come from 2022 or earlier.
