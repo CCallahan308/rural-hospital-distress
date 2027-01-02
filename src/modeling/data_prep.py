@@ -73,37 +73,21 @@ SURVIVAL_FEATURES = LOGISTIC_FEATURES.copy()
 #: The categorical feature (ownership type code).
 CATEGORICAL_FEATURES = ["ownership_type_feat"]
 
-#: Ownership typ_control code -> category label.
-OWNERSHIP_MAP = {
-    1: "Voluntary Nonprofit-Church",
-    2: "Voluntary Nonprofit-Other",
-    3: "Voluntary Nonprofit-Church",
-    4: "Proprietary-Individual",
-    5: "Proprietary-Corporation",
-    6: "Proprietary-Partnership",
-    7: "Proprietary-Other",
-    8: "Government-Federal",
-    9: "Government-Local",
-    10: "Government-State",
-    11: "Government-Other",
-    13: "Government-Local",
-    14: "Government-State",
-    15: "Government-Other",
-}
-
-
 def ownership_category(code: float | int | np.floating) -> str:
-    """Map a ``typ_control`` code to a coarse ownership category."""
+    """Map an HCRIS type-of-control code (form 2552, worksheet S-2) to a category.
+
+    1-2 voluntary nonprofit, 3-6 proprietary, 7 federal, 8-13 other government.
+    """
     if pd.isna(code):
         return "Unknown"
     code = int(code)
-    if code in (1, 2, 3):
+    if code in (1, 2):
         return "Nonprofit"
-    if code in (4, 5, 6, 7):
+    if code in (3, 4, 5, 6):
         return "For-profit"
-    if code == 8:
+    if code == 7:
         return "Federal"
-    if code in (9, 10, 11, 13, 14, 15):
+    if 8 <= code <= 13:
         return "Public"
     return "Other"
 

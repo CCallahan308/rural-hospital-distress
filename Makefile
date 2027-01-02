@@ -12,7 +12,7 @@
 
 PYTHON := python
 
-TARGETS := install data features quality quality-model quality-explain train \
+TARGETS := install data crosswalk features quality quality-model quality-explain train \
            evaluate explain score dashboard findings sensitivity publish \
            test lint app clean all
 

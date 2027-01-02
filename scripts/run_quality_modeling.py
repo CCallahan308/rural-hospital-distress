@@ -428,7 +428,7 @@ def generate_report(cv_results, test_results, summary, search_results):
         f" Cross-sectional panel; SEED={SEED}.*",
         "",
         "## Setup",
-        f"- Panel: `{config.CAH_QUALITY_PANEL_PATH}`",
+        f"- Panel: `{config.CAH_QUALITY_PANEL_PATH.relative_to(config.PROJECT_ROOT).as_posix()}`",
         f"- Test carve: {TEST_SIZE:.0%} stratified on `outcome_reported`",
         f"- Cross-validation: {N_FOLDS}-fold GroupKFold by `ccn`",
         f"- Optuna trials per model: {N_TRIALS}",

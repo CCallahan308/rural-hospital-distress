@@ -208,7 +208,7 @@ def main() -> int:
         "  **readmission** specifically is not established in the literature",
         "  the way their relevance to closure is. This is exploratory.",
         "- See `REPRESENTATIVENESS_REVIEW.md` for the reporting-vs-non-",
-        "  reporting caveat — the modelled subset is a non-random ~80% of CAHs.",
+        "  reporting caveat — the modelled subset is a non-random ~87% of CAHs.",
         "",
     ]
     (REPORTS_DIR / "interpretability_report.md").write_text("\n".join(lines), encoding="utf-8")

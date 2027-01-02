@@ -127,7 +127,7 @@ if section == "Overview":
     st.markdown(
         '<p class="standfirst">Predicting 1-to-2-year-ahead closure or conversion for '
         'U.S. rural hospitals from public CMS cost-report financials. This dashboard '
-        'reports the one-time evaluation on a window the models never saw during '
+        'reports the evaluation on 2019–2021, which the models never saw during '
         'development.</p>',
         unsafe_allow_html=True,
     )
@@ -155,14 +155,17 @@ if section == "Overview":
         "training data, so the calibration map degenerated into a step function that "
         "sent 11,759 of 11,760 hold-out rows to exactly 0.0. An AUROC of 0.5000 is "
         "what a near-constant predictor returns by definition — it was never a "
-        "statement about the model."
+        "statement about the model.\n\n"
+        "**The labels were wrong too.** That first evaluation also attached many closures "
+        "to the wrong hospital. The closures were matched again in January 2027 and "
+        "everything except the July 2026 calibration comparison was recomputed."
     )
     cohorts = pd.DataFrame(d["cohorts"])
     cohorts["base_rate"] = (cohorts["base_rate"] * 100).round(4).astype(str) + "%"
     cohorts.columns = ["Window", "Purpose", "Hospital-years", "Events", "Base rate"]
     st.dataframe(cohorts, hide_index=True, width='stretch')
     st.markdown(
-        '<p class="footnote">Rows 1 and 2 sum to row 3. Every lift quoted anywhere in '
+        '<p class="footnote">Rows 1 to 3 sum to row 4. Every lift quoted anywhere in '
         'this project divides out of this table.</p>', unsafe_allow_html=True)
 
 # ---------------------------------------------------- calibration defect
@@ -226,7 +229,8 @@ elif section == "Hold-out performance":
     st.markdown('<div class="eyebrow">02</div>', unsafe_allow_html=True)
     st.title("Hold-out performance")
     st.markdown(
-        '<p class="standfirst">PR-AUC is the primary metric. At a 0.05% base rate '
+        f'<p class="standfirst">PR-AUC is the primary metric. At a '
+        f'{m["base_rate"]*100:.2f}% base rate '
         'AUROC flatters a model that ranks a few positives well while flagging '
         'thousands of negatives.</p>', unsafe_allow_html=True)
 
@@ -273,7 +277,7 @@ elif section == "Where the closures ranked":
     st.title("Where the real closures ranked")
     st.markdown(
         f'<p class="standfirst">The question a summary metric cannot answer: of the '
-        f'{m["n_positive"]} hospitals that actually closed, how near the top of '
+        f'{m["n_positive"]} hospital-years followed by a closure, how near the top of '
         f'{m["label"]}\'s list did the model put them?</p>', unsafe_allow_html=True)
 
     pos = pd.DataFrame(m["positives"])
@@ -292,15 +296,14 @@ elif section == "Where the closures ranked":
                         scale=alt.Scale(domain=[0, 100])),
                 y=alt.Y("ccn:N", title="CCN", sort="-x"),
                 tooltip=["ccn", "year", "region", "rank_raw", "percentile_raw"],
-            ).properties(height=230),
+            ).properties(height=max(230, 22 * pos["ccn"].nunique())),
             width='stretch')
 
         top = int((pos["percentile_raw"] >= 98).sum())
         st.markdown(
             f'<p class="footnote">{top} of {len(pos)} inside the top 2% on raw scores. '
-            f'Six positives is a small evaluation set and none of these point estimates '
-            f'are precise — but the model ranks, and the earlier claim that it did not '
-            f'was an artifact of the calibrator.</p>', unsafe_allow_html=True)
+            f'{len(pos)} positives is a small evaluation set and none of these point '
+            f'estimates are precise.</p>', unsafe_allow_html=True)
 
 # ---------------------------------------------------------- distributions
 elif section == "Score distributions":
@@ -376,10 +379,10 @@ else:
 - **Sample size.** {m['n_positive']} positive events in {m['n_rows']:,} rows. Every
   point estimate carries wide uncertainty and none should be quoted without it.
 - **Policy shock.** The hold-out overlaps the pandemic. CARES Act and Provider Relief
-  Fund transfers altered hospital finances in ways no pre-2019 training data encodes.
+  Fund transfers altered hospital finances in ways the training data, which ends in 2017, cannot show.
 - **Screening, not prediction.** Scores rank hospital-years by relative risk. They are
   not probabilities to act on.
-- **Historical, not current.** All scores cover 1997–2021 and are published for
+- **Historical, not current.** All scores cover 2019–2021 and are published for
   reproducibility. They say nothing about any hospital today.
 - **Identifiers.** Keyed by CMS Certification Number, a public identifier. Every input
   is public CMS data — HCRIS cost reports and the UNC Sheps Center closure list. No PII
@@ -388,8 +391,8 @@ else:
     )
     st.markdown("---")
     st.caption(
-        "Validation: forward-chaining temporal CV with a single untouched hold-out, a "
-        "t-1 settlement lag, a ten-check leakage audit, and a calibration guard that "
+        "Validation: forward-chaining temporal CV with a 2019–2021 hold-out, a "
+        "t-1 settlement lag, an eleven-check leakage audit, and a calibration guard that "
         "fails the build if a map collapses. Source: "
         "github.com/CCallahan308/rural-hospital-distress"
     )

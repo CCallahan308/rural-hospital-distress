@@ -540,8 +540,8 @@ def _plot_pr_auc_comparison(results_df: pd.DataFrame) -> None:
               "ElasticNet\n(Penalized logistic)"]
     data = [results_df[results_df["model"] == m]["pr_auc_calibrated"].values
             for m in models]
-    bp = ax.boxplot(data, tick_labels=labels, patch_artist=True, showmeans=True,
-                    widths=0.5)
+    bp = ax.boxplot(data, patch_artist=True, showmeans=True, widths=0.5)
+    ax.set_xticklabels(labels)
     colors = ["#4C72B0", "#C44E52"]
     for patch, color in zip(bp["boxes"], colors):
         patch.set_facecolor(color)
@@ -1036,7 +1036,7 @@ and violates the rigor rules (Section 5.3).
 ### D-4-03: Small hyperparameter search ({N_TRIALS} trials)
 **Decision:** Optuna TPE search with {N_TRIALS} trials per model, optimizing
 mean PR-AUC across temporal folds.
-**Rationale:** Phase 4 constraint: max 15-20 trials. With only ~130 positives
+**Rationale:** Phase 4 constraint: max 15-20 trials. With so few positives
 in the CV set, aggressive tuning risks overfitting to the validation folds.
 
 ### D-4-04: PR-AUC as primary metric

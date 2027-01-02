@@ -6,11 +6,11 @@
 
 Mean |SHAP value| across the modelable panel:
 
-- **Net patient revenue**: 0.0156
-- **Total discharges**: 0.0125
-- **Total expenses**: 0.0124
-- **Operating margin**: 0.0110
-- **Expense ratio**: 0.0100
+- **Total expenses**: 0.0355
+- **Net patient revenue**: 0.0349
+- **Operating margin**: 0.0266
+- **Total discharges**: 0.0222
+- **Total revenue**: 0.0188
 
 ## Caveats
 
@@ -25,4 +25,4 @@ Mean |SHAP value| across the modelable panel:
   **readmission** specifically is not established in the literature
   the way their relevance to closure is. This is exploratory.
 - See `REPRESENTATIVENESS_REVIEW.md` for the reporting-vs-non-
-  reporting caveat — the modelled subset is a non-random ~80% of CAHs.
+  reporting caveat — the modelled subset is a non-random ~87% of CAHs.

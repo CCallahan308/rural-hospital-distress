@@ -1,4 +1,4 @@
-"""Orchestrate data acquisition: download both datasets into /data/raw/.
+"""Orchestrate data acquisition: download the three datasets into /data/raw/.
 
 This is the entry point for ``make data``.
 """
@@ -9,6 +9,7 @@ import sys
 
 from src import config
 from src.data.acquire_hcris import download_hcris
+from src.data.acquire_pos import download_pos
 from src.data.acquire_sheps import download_sheps
 from src.utils import get_logger, set_global_seed
 
@@ -56,6 +57,18 @@ def run_data_pipeline(*, overwrite: bool = False) -> dict[str, str]:
     except Exception as exc:  # noqa: BLE001
         log.error("FAILED to acquire Sheps data: %s", exc)
         results["sheps"] = f"ERROR: {exc}"
+
+    # --- CMS Provider of Services ---
+    log.info("=" * 60)
+    log.info("Acquiring CMS Provider of Services file")
+    log.info("=" * 60)
+    try:
+        pos_path = download_pos(overwrite=overwrite)
+        results["pos"] = str(pos_path)
+        log.info("Provider of Services ready: %s", pos_path)
+    except Exception as exc:  # noqa: BLE001
+        log.error("FAILED to acquire Provider of Services data: %s", exc)
+        results["pos"] = f"ERROR: {exc}"
 
     # --- Summary ---
     log.info("=" * 60)

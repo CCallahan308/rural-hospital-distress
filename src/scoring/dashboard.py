@@ -49,12 +49,12 @@ MODEL_LABELS = {
 FIGURES = [
     ("shap_summary.png",
      "SHAP summary plot ranking feature contributions for the XGBoost model",
-     "Feature contributions, XGBoost. Operating margin and occupancy rate lead, "
+     "Feature contributions, XGBoost. Occupancy rate and operating margin lead, "
      "which matches the rural-distress literature."),
     ("reliability_curves.png",
      "Reliability diagram plotting predicted probability against observed frequency",
      "Reliability after isotonic calibration. Deviation from the diagonal at the "
-     "high-score end is expected with six positive events."),
+     "high-score end is expected with so few positive events."),
     ("decision_curve.png",
      "Decision curve plotting net benefit against threshold probability",
      "Decision-curve analysis. Net benefit against a screening threshold, versus "
@@ -178,7 +178,7 @@ def generate_dashboard() -> Path:
   <h1>Rural hospital closure risk</h1>
   <p class="standfirst">Predicting 1-to-2-year-ahead closure or conversion for U.S.
   rural hospitals from public CMS cost-report financials. This page reports the
-  one-time evaluation on the 2019&ndash;2021 hold-out, a window the models never
+  evaluation on the 2019&ndash;2021 hold-out, a window the models never
   saw during development.</p>
   <dl class="meta">
     <div><dt>Hold-out window</dt><dd>2019&ndash;2021</dd></div>
@@ -241,8 +241,8 @@ enough distinct values to threshold on. Rank correlation below 0.95, or fewer th
     if not results.empty:
         p.append("""
 <table class="data">
-<caption>One-time evaluation on 2019&ndash;2021. Hyperparameters were selected on
-&le;2018 folds only, asserted in <code>tests/test_holdout_boundary.py</code>.</caption>
+<caption>Evaluation on 2019&ndash;2021. Hyperparameters were selected on
+&le;2017 folds only, asserted in <code>tests/test_holdout_boundary.py</code>.</caption>
 <thead><tr><th scope="col">Model</th><th scope="col">CV PR-AUC</th>
 <th scope="col">Hold-out PR-AUC</th><th scope="col">AUROC</th>
 <th scope="col">Brier</th><th scope="col">Lift over base</th></tr></thead><tbody>""")
@@ -265,7 +265,7 @@ enough distinct values to threshold on. Rank correlation below 0.95, or fewer th
     # ---- 03 where the real closures ranked -------------------------------
     p.append(_section_open("03", "Where the real closures ranked",
                            "The question a summary metric cannot answer: of the "
-                           f"{n_pos} hospitals that actually closed, how near the "
+                           f"{n_pos} hospital-years followed by a closure, how near the "
                            "top of the list did the model put them?"))
     for model in [m for m in MODEL_ORDER if m in pred_dfs]:
         pos = _positive_ranks(pred_dfs[model])
@@ -384,7 +384,7 @@ _HEAD = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rural hospital closure risk — held-out evaluation</title>
-<meta name="description" content="One-time held-out evaluation of models predicting
+<meta name="description" content="Held-out evaluation of models predicting
 1-to-2-year-ahead closure risk for US rural hospitals from public CMS cost-report data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

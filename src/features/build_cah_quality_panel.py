@@ -5,7 +5,7 @@ One row per CAH (~1,378 hospitals) with:
   - The **outcome**: ``hybrid_hwr`` — hospital-wide 30-day readmission
     (risk-standardized rate) from the CMS Provider Data Catalog's Unplanned
     Hospital Visits dataset. The current refresh covers a claims window of
-    approximately Jul 2023 – Jun 2024.
+    Jul 2024 – Jun 2025 (release of November 2026).
   - The **features**: leakage-safe t-1-lagged HCRIS financials borrowed
     verbatim from the existing closure-prediction panel
     (:mod:`src.features.build_panel`), selected at the most recent settled
@@ -270,7 +270,7 @@ def load_hcris_features_for_cahs(
     Selects, per CAH, the most recent settled HCRIS year at or before
     :data:`config.OUTCOME_FEATURE_YEAR_CUTOFF`. This enforces the
     cross-sectional leakage guard: the feature year's claims window must
-    precede the Hybrid_HWR outcome window (~Jul 2023 – Jun 2024).
+    precede the Hybrid_HWR outcome window (Jul 2024 – Jun 2025).
 
     Returns one row per CAH ``ccn`` with ``feature_year`` and all ``*_feat``
     columns from the closure panel. CAHs absent from the closure panel are

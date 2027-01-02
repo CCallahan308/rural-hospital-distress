@@ -29,6 +29,8 @@ import pandas as pd
 
 from src import config
 from src.modeling.calibration import assert_calibration_not_degenerate
+from src.modeling.data_prep import compute_tenure, filter_modelable, load_panel
+from src.modeling.temporal_cv import last_train_year
 from src.utils import get_logger
 
 log = get_logger(__name__)
@@ -36,6 +38,7 @@ log = get_logger(__name__)
 REPORTS = config.PROJECT_ROOT / "reports"
 PREDICTIONS = REPORTS / "modeling" / "predictions"
 OUT = REPORTS / "findings.json"
+HOLDOUT_START_YEAR = 2019
 
 MODELS = {
     "xgboost": "XGBoost",
@@ -59,6 +62,51 @@ def _hist(values: np.ndarray, bins: int = 40) -> dict:
         "counts": [int(c) for c in counts],
         "edges": [round(float(e), 8) for e in edges],
     }
+
+
+def _cohorts() -> list[dict]:
+    """Rows and closure events per window, counted in the processed panel."""
+    df = filter_modelable(compute_tenure(load_panel()), require_label=True)
+    first, last = int(df["ayear"].min()), int(df["ayear"].max())
+    last_train = last_train_year(HOLDOUT_START_YEAR)
+    windows = [
+        (first, last_train, "Temporal CV (training + tuning)"),
+        (last_train + 1, HOLDOUT_START_YEAR - 1,
+         "Left out: its closures overlap the hold-out's"),
+        (HOLDOUT_START_YEAR, last, "Primary hold-out"),
+        (first, last, "Full modelable panel"),
+        (2017, 2018, "Pre-COVID hold-out (sensitivity)"),
+    ]
+    rows = []
+    for start, end, purpose in windows:
+        y = df.loc[df["ayear"].between(start, end), "target_close_within_k"]
+        rows.append({
+            "window": str(start) if start == end else f"{start}-{end}",
+            "purpose": purpose,
+            "rows": int(len(y)), "events": int(y.sum()), "base_rate": float(y.mean()),
+        })
+    return rows
+
+
+def _sensitivity() -> dict:
+    """Best scores of the two experiments in scripts/run_sensitivity.py."""
+    out: dict = {}
+    for key, window in (("precovid", "2017-2018"), ("k1", "2019-2022")):
+        r = pd.read_csv(REPORTS / "modeling" / "sensitivity" / key / "holdout_results.csv")
+        out[key] = {
+            "window": window,
+            "rows": int(r["n_holdout"].iloc[0]),
+            "positives": int(r["n_positive"].iloc[0]),
+            "base_rate": round(float(r["base_rate"].iloc[0]), 6),
+            "best_auroc": round(float(r["holdout_auroc"].max()), 4),
+            "best_pr_auc": round(float(r["holdout_pr_auc"].max()), 4),
+            "best_lift": round(float(r["lift_over_base"].max()), 1),
+        }
+    out["caveat"] = (
+        "Best of three models per column, on calibrated scores. The windows differ "
+        "in base rate and number of closures, so they do not isolate the pandemic."
+    )
+    return out
 
 
 def build() -> dict:
@@ -154,29 +202,18 @@ def build() -> dict:
             },
         }
 
-    # ---- cohorts ----------------------------------------------------------
-    ref = next(iter(payload["models"].values()), None)
-    payload["cohorts"] = [
-        {"window": "1997-2018", "purpose": "Temporal CV (training + tuning)",
-         "rows": 78152, "events": 127, "base_rate": 127 / 78152},
-        {"window": "2019-2021", "purpose": "Primary hold-out, touched once",
-         "rows": ref["n_rows"] if ref else 11760,
-         "events": ref["n_positive"] if ref else 6,
-         "base_rate": ref["base_rate"] if ref else 6 / 11760},
-        {"window": "1997-2021", "purpose": "Full modelable panel",
-         "rows": 89912, "events": 133, "base_rate": 133 / 89912},
-        {"window": "2017-2018", "purpose": "Pre-COVID hold-out (sensitivity)",
-         "rows": 7922, "events": 29, "base_rate": 29 / 7922},
-    ]
+    payload["cohorts"] = _cohorts()
 
     # ---- the calibration experiment ---------------------------------------
     # Measured by refitting the saved xgboost hold-out model's calibrator on
     # out-of-fold predictions, with the model and hold-out rows unchanged.
-    # Recorded rather than recomputed because it requires the trained bundle.
+    # A record of July 2026, not recomputed: it predates the corrected closure
+    # matches, so it shows what the calibrator did, not how good the model is.
     payload["calibration_experiment"] = {
         "description": (
             "Same trained XGBoost model, same 11,760 hold-out rows, only the "
-            "calibrator changed."
+            "calibrator changed. Measured before the closure matches were "
+            "corrected, so these scores describe the calibrator, not the model."
         ),
         "measured_on": "models/xgboost_holdout.joblib",
         "variants": [
@@ -197,18 +234,7 @@ def build() -> dict:
     }
 
     # ---- sensitivity ------------------------------------------------------
-    payload["sensitivity"] = {
-        "precovid": {"window": "2017-2018", "rows": 7922, "positives": 29,
-                     "base_rate": 0.003661, "best_auroc": 0.7276,
-                     "best_pr_auc": 0.0715, "best_lift": 19.5},
-        "k1": {"window": "2019-2022", "rows": 15985, "positives": 14,
-               "base_rate": 0.000876, "best_auroc": 0.6909,
-               "best_pr_auc": 0.0017, "best_lift": 1.9},
-        "caveat": (
-            "Both were produced by the pre-fix pipeline. The pre-COVID window is "
-            "also an easier test: 7x the base rate and 29 positives versus 6."
-        ),
-    }
+    payload["sensitivity"] = _sensitivity()
     return payload
 
 

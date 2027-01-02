@@ -1,11 +1,10 @@
 #!/usr/bin/env python
 """Sensitivity experiments: pre-COVID holdout + K=1 horizon.
 
-Two experiments that test the COVID-distribution-shift hypothesis:
+Two experiments that vary the window and the horizon of the primary holdout:
 
-  1. **Pre-COVID holdout (2017-2018):**  Re-select hyperparameters on <=2016
-     folds, train on <=2016, score on 2017-2018.  If models recover, it
-     confirms COVID broke the feature->outcome linkage.
+  1. **Pre-COVID holdout (2017-2018):**  Re-select hyperparameters on <=2015
+     folds, train on <=2015, score on 2017-2018.
 
   2. **K=1 horizon:**  Recompute targets with K=1 (closes within 1 year
      instead of 2), then run the full pipeline.  More labelable rows,
@@ -63,7 +62,7 @@ from src.modeling.models import (
     build_xgboost,
 )
 from src.modeling.preprocessing import LeakageSafePreprocessor
-from src.modeling.temporal_cv import temporal_cv_split
+from src.modeling.temporal_cv import last_train_year, temporal_cv_split
 from src.utils import get_logger, set_global_seed
 
 warnings.filterwarnings("ignore", category=FutureWarning)
@@ -154,6 +153,7 @@ def run_experiment(
     holdout_start_year: int,
     df_override: pd.DataFrame | None = None,
     holdout_end_year: int | None = None,
+    horizon: int = config.PREDICTION_HORIZON_YEARS,
 ) -> dict[str, Any]:
     """Run a full train + holdout evaluation for one experiment.
 
@@ -169,6 +169,8 @@ def run_experiment(
     holdout_end_year:
         Last year of holdout (inclusive). If None, uses the max year in
         the panel where target is labelable.
+    horizon:
+        Years that the target looks ahead.
     """
     t0 = time.time()
     log.info("=" * 70)
@@ -186,7 +188,7 @@ def run_experiment(
     df = compute_tenure(df)
     clf_df = filter_modelable(df, require_label=True)
 
-    clf_cv = clf_df[clf_df["ayear"] < holdout_start_year].copy()
+    clf_cv = clf_df[clf_df["ayear"] <= last_train_year(holdout_start_year, horizon)].copy()
 
     if holdout_end_year is not None:
         clf_holdout = clf_df[
@@ -215,6 +217,7 @@ def run_experiment(
         min_train_years=MIN_TRAIN_YEARS,
         val_window=VAL_WINDOW,
         holdout_start_year=holdout_start_year,
+        horizon=horizon,
     )
     log.info("Temporal folds: %d", len(folds))
     for f in folds:
@@ -237,6 +240,7 @@ def run_experiment(
     # --- Train final models on all CV data ---
     predictions: dict[str, pd.DataFrame] = {}
     results_rows: list[dict] = []
+    left_out: list[str] = []
 
     for name, cfg in MODELS.items():
         log.info("Training %s on %d CV rows...", cfg["label"], len(clf_cv))
@@ -270,18 +274,23 @@ def run_experiment(
         # pipeline and drove hold-out AUROC to exactly 0.50. The main pipeline
         # was fixed first and this sensitivity path was missed, so every number
         # it produced before this change carries the defect. The guard below
-        # fails the run rather than letting that recur silently.
+        # takes a model with a flattened ranking out of the results.
         cal, cal_diag = fit_calibrator_out_of_fold(
             X, y, folds, _factory,
             method=CALIBRATION_METHOD,
             context=f"{name} sensitivity model",
         )
         log.info("  %s calibration diagnostics: %s", name, cal_diag)
-        assert_calibration_not_degenerate(
-            model.predict_proba(X)[:, 1],
-            cal.transform(model.predict_proba(X)[:, 1]),
-            context=f"{name} sensitivity model (train rows)",
-        )
+        try:
+            assert_calibration_not_degenerate(
+                model.predict_proba(X)[:, 1],
+                cal.transform(model.predict_proba(X)[:, 1]),
+                context=f"{name} sensitivity model (train rows)",
+            )
+        except ValueError as e:
+            log.error("  %s is left out of the results: %s", name, e)
+            left_out.append(cfg["label"])
+            continue
 
         # Score holdout
         ho_with_yr = _add_year_intercepts(clf_holdout)
@@ -342,6 +351,7 @@ def run_experiment(
         "holdout_base_rate": br_ho,
         "n_holdout": len(clf_holdout),
         "n_positive_ho": n_pos_ho,
+        "left_out": left_out,
         "elapsed": elapsed,
     }
 
@@ -362,8 +372,8 @@ def generate_comparison_report(
     lines: list[str] = []
     lines.append("# Sensitivity Experiments — Comparison Report")
     lines.append("")
-    lines.append("> Tests the COVID distribution-shift hypothesis via two "
-                 "controlled experiments.")
+    lines.append("> Two variations of the primary holdout: an earlier window and "
+                 "a shorter horizon.")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -411,6 +421,10 @@ def generate_comparison_report(
                 f"{row['holdout_pr_auc']:.4f} | {row['holdout_auroc']:.4f} | "
                 f"{row['lift_over_base']:.1f}x |")
         lines.append("")
+        if exp["left_out"]:
+            lines.append(f"Left out: {', '.join(exp['left_out'])}. Its calibration "
+                         "flattened the ranking, so its calibrated scores are not usable.")
+            lines.append("")
 
         # Interpretation
         best_auroc = r["holdout_auroc"].max()
@@ -463,63 +477,11 @@ def generate_comparison_report(
     lines.append("## Interpretation")
     lines.append("")
 
-    # Check if pre-COVID experiment recovered
-    precovid = next((e for e in experiments if e["label"] == "precovid"), None)
-    if precovid:
-        r = precovid["results"]
-        recovered = r["holdout_auroc"].max() > 0.60
-        lift = r["lift_over_base"].max()
-        lines.append("### Pre-COVID holdout (2017-2018)")
-        lines.append("")
-        if recovered and lift > 3.0:
-            lines.append("Models **recovered** on the pre-COVID holdout: "
-                         f"best AUROC={r['holdout_auroc'].max():.4f}, "
-                         f"lift={lift:.1f}x over base rate. "
-                         "This confirms that the COVID-19 pandemic's fiscal "
-                         "interventions (CARES Act, Provider Relief Fund) "
-                         "broke the financial-distress-to-closure linkage "
-                         "in the 2019-2021 holdout. The models learned "
-                         "genuine pre-pandemic distress patterns.")
-        elif recovered:
-            lines.append("Models showed **partial recovery** on the pre-COVID "
-                         f"holdout: AUROC={r['holdout_auroc'].max():.4f}. "
-                         "The signal exists but is modest, consistent with the "
-                         "inherent difficulty of predicting rare closures.")
-        else:
-            lines.append("Models **did not recover** on the pre-COVID holdout "
-                         f"(AUROC={r['holdout_auroc'].max():.4f}). "
-                         "This suggests the holdout failure is not solely "
-                         "COVID-driven — the features may be fundamentally "
-                         "insufficient for this prediction task.")
-        lines.append("")
-
-    # Check K=1 experiment
-    k1 = next((e for e in experiments if e["label"] == "k1"), None)
-    if k1:
-        r = k1["results"]
-        recovered = r["holdout_auroc"].max() > 0.60
-        lines.append("### K=1 horizon (closes within 1 year)")
-        lines.append("")
-        lines.append(f"K=1 holdout has {k1['n_positive_ho']} positives "
-                     f"(base rate {k1['holdout_base_rate']:.6f}) vs "
-                     f"6 positives in the K=2 baseline.")
-        if recovered:
-            lines.append(f"Models showed signal: AUROC={r['holdout_auroc'].max():.4f}. "
-                         "Shorter-horizon prediction is easier — the 1-year window "
-                         "captures hospitals in more acute distress.")
-        else:
-            lines.append(f"Models showed weak signal: AUROC={r['holdout_auroc'].max():.4f}. "
-                         "Even at K=1 the task remains hard.")
-        lines.append("")
-
-    lines.append("---")
-    lines.append("")
-    lines.append("## Conclusion")
-    lines.append("")
-    lines.append("These sensitivity experiments contextualize the primary "
-                 "holdout failure. If pre-COVID models recover, the failure "
-                 "is attributable to COVID-era policy interventions rather "
-                 "than model or feature inadequacy.")
+    lines.append("These runs describe how the scores move with the window and the "
+                 "horizon. They do not identify why: the windows differ in base "
+                 "rate, closures and training years as well as in the pandemic. "
+                 "PR-AUC depends on the base rate, so compare lift or AUROC "
+                 "across rows, not PR-AUC.")
     lines.append("")
 
     report_text = "\n".join(lines)
@@ -565,6 +527,7 @@ def main() -> None:
             holdout_start_year=2019,
             holdout_end_year=2022,
             df_override=df_k1,
+            horizon=1,
         )
         experiments.append(exp)
 

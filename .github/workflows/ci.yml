@@ -90,13 +90,14 @@ jobs:
                       errs.append(f"{key}/{kind}: AUROC {h['auroc']} out of range")
 
           cohorts = {c["window"]: c for c in d.get("cohorts", [])}
-          if {"1997-2018", "2019-2021", "1997-2021"} <= set(cohorts):
-              a, b, full = (cohorts["1997-2018"], cohorts["2019-2021"],
-                            cohorts["1997-2021"])
-              if a["rows"] + b["rows"] != full["rows"]:
-                  errs.append("cohort rows do not sum to the full panel")
-              if a["events"] + b["events"] != full["events"]:
-                  errs.append("cohort events do not sum to the full panel")
+          parts = ["1998-2017", "2018", "2019-2021"]
+          missing = {*parts, "1998-2021"} - set(cohorts)
+          if missing:
+              errs.append(f"cohort windows missing: {sorted(missing)}")
+          else:
+              for field in ("rows", "events"):
+                  if sum(cohorts[w][field] for w in parts) != cohorts["1998-2021"][field]:
+                      errs.append(f"cohort {field} do not sum to the full panel")
 
           if errs:
               print("findings.json failed validation:", *errs, sep="\n  - ")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rural hospital closure risk — held-out evaluation</title>
-<meta name="description" content="One-time held-out evaluation of models predicting
+<meta name="description" content="Held-out evaluation of models predicting
 1-to-2-year-ahead closure risk for US rural hospitals from public CMS cost-report data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -135,29 +135,19 @@ a:hover{text-decoration-color:var(--ink)}
   <h1>Rural hospital closure risk</h1>
   <p class="standfirst">Predicting 1-to-2-year-ahead closure or conversion for U.S.
   rural hospitals from public CMS cost-report financials. This page reports the
-  one-time evaluation on the 2019&ndash;2021 hold-out, a window the models never
+  evaluation on the 2019&ndash;2021 hold-out, a window the models never
   saw during development.</p>
   <dl class="meta">
     <div><dt>Hold-out window</dt><dd>2019&ndash;2021</dd></div>
-    <div><dt>Hospital-years</dt><dd>11,760</dd></div>
-    <div><dt>Closure events</dt><dd>6</dd></div>
-    <div><dt>Base rate</dt><dd>0.0510%</dd></div>
-    <div><dt>Generated</dt><dd>2026-07-27</dd></div>
+    <div><dt>Hospital-years</dt><dd>11,838</dd></div>
+    <div><dt>Closure events</dt><dd>33</dd></div>
+    <div><dt>Base rate</dt><dd>0.2788%</dd></div>
+    <div><dt>Generated</dt><dd>2027-01-01</dd></div>
   </dl>
 </header>
 
 <section><div class="rail"><span class="num">01</span></div><div class="body"><h2>Calibration integrity</h2><p class="standfirst">Checked before anything else, because a broken calibrator silently invalidates every number below it.</p>
-
-<div class="alert">
-  <p class="alert-label">Degenerate calibration detected</p>
-  <p>XGBoost produced a calibration map that collapsed the model's ranking.
-  A near-constant predictor scores AUROC 0.5000 by construction, so the hold-out
-  metrics for the affected models below measure the calibrator, not the model.
-  This page was generated from artifacts that still carry the defect &mdash;
-  re-run <code>python run.py train evaluate</code> and regenerate. The banner is the guard in
-  <code>tests/test_calibration.py</code> doing its job, not a rendering error.</p>
-</div>
-
+<p class="lede">All calibration maps preserved model ranking. Hold-out metrics below are attributable to the models.</p>
 
 <table class="data">
 <caption>Isotonic maps are monotone, so they must not reorder scores and must keep
@@ -167,91 +157,172 @@ enough distinct values to threshold on. Rank correlation below 0.95, or fewer th
 <thead><tr><th scope="col">Model</th><th scope="col">Distinct values</th>
 <th scope="col">Rank corr. vs raw</th><th scope="col">Share at mode</th>
 <th scope="col">Verdict</th></tr></thead><tbody>
-<tr><th scope="row">XGBoost</th><td class="num">2</td><td class="num">0.016</td><td class="num">100.0%</td><td><span class="tag bad">collapsed</span></td></tr>
-<tr><th scope="row">L2-penalized logistic</th><td class="num">27</td><td class="num">0.995</td><td class="num">15.3%</td><td><span class="tag ok">preserved</span></td></tr>
-<tr><th scope="row">Discrete-time hazard</th><td class="num">17</td><td class="num">0.988</td><td class="num">25.0%</td><td><span class="tag ok">preserved</span></td></tr>
+<tr><th scope="row">XGBoost</th><td class="num">23</td><td class="num">0.988</td><td class="num">25.6%</td><td><span class="tag ok">preserved</span></td></tr>
+<tr><th scope="row">L2-penalized logistic</th><td class="num">19</td><td class="num">0.985</td><td class="num">27.6%</td><td><span class="tag ok">preserved</span></td></tr>
+<tr><th scope="row">Discrete-time hazard</th><td class="num">12</td><td class="num">0.959</td><td class="num">39.5%</td><td><span class="tag ok">preserved</span></td></tr>
 </tbody></table>
 </div></section>
 <section><div class="rail"><span class="num">02</span></div><div class="body"><h2>Hold-out performance</h2><p class="standfirst">PR-AUC is the primary metric. At this base rate AUROC flatters a model that ranks a handful of positives well while flagging thousands of negatives.</p>
 
 <table class="data">
-<caption>One-time evaluation on 2019&ndash;2021. Hyperparameters were selected on
-&le;2018 folds only, asserted in <code>tests/test_holdout_boundary.py</code>.</caption>
+<caption>Evaluation on 2019&ndash;2021. Hyperparameters were selected on
+&le;2017 folds only, asserted in <code>tests/test_holdout_boundary.py</code>.</caption>
 <thead><tr><th scope="col">Model</th><th scope="col">CV PR-AUC</th>
 <th scope="col">Hold-out PR-AUC</th><th scope="col">AUROC</th>
 <th scope="col">Brier</th><th scope="col">Lift over base</th></tr></thead><tbody>
-<tr><th scope="row">Discrete-time hazard (survival)</th><td class="num">0.0218</td><td class="num">0.0011</td><td class="num">0.6833</td><td class="num">0.000530</td><td class="num">2.2&times;</td></tr>
-<tr><th scope="row">XGBoost (gradient-boosted trees)</th><td class="num">0.1313</td><td class="num">0.0005</td><td class="num suspect">0.5000</td><td class="num">0.000516</td><td class="num">1.0&times;</td></tr>
-<tr><th scope="row">L2-penalized logistic</th><td class="num">0.0365</td><td class="num">0.0009</td><td class="num">0.7050</td><td class="num">0.000569</td><td class="num">1.8&times;</td></tr>
+<tr><th scope="row">Discrete-time hazard (survival)</th><td class="num">0.0266</td><td class="num">0.0064</td><td class="num">0.7728</td><td class="num">0.002789</td><td class="num">2.3&times;</td></tr>
+<tr><th scope="row">XGBoost (gradient-boosted trees)</th><td class="num">0.0432</td><td class="num">0.0091</td><td class="num">0.8037</td><td class="num">0.002850</td><td class="num">3.3&times;</td></tr>
+<tr><th scope="row">L2-penalized logistic</th><td class="num">0.0263</td><td class="num">0.0090</td><td class="num">0.8272</td><td class="num">0.002777</td><td class="num">3.2&times;</td></tr>
 </tbody></table>
 <p class="footnote">An AUROC of exactly 0.5000 is highlighted. It is not a result &mdash; it is what a constant predictor returns, and it means the calibration audit above should be read first.</p>
 </div></section>
-<section><div class="rail"><span class="num">03</span></div><div class="body"><h2>Where the real closures ranked</h2><p class="standfirst">The question a summary metric cannot answer: of the 6 hospitals that actually closed, how near the top of the list did the model put them?</p>
+<section><div class="rail"><span class="num">03</span></div><div class="body"><h2>Where the real closures ranked</h2><p class="standfirst">The question a summary metric cannot answer: of the 33 hospital-years followed by a closure, how near the top of the list did the model put them?</p>
 <h3>XGBoost</h3>
 <table class="data compact"><thead><tr><th scope="col">CCN</th><th scope="col">Year</th><th scope="col">Region</th><th scope="col">Rank</th><th scope="col">Percentile</th></tr></thead><tbody>
-<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
-<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
-<tr><th scope="row">170074</th><td class="num">2019</td><td>Midwest</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
-<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
-<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
-<tr><th scope="row">490098</th><td class="num">2019</td><td>South</td><td class="num">2 of 11,760</td><td class="num">100.0</td></tr>
+<tr><th scope="row">441319</th><td class="num">2019</td><td>South</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">390084</th><td class="num">2019</td><td>Northeast</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">110040</th><td class="num">2019</td><td>South</td><td class="num">143 of 11,838</td><td class="num">98.8</td></tr>
+<tr><th scope="row">101301</th><td class="num">2019</td><td>South</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">281321</th><td class="num">2020</td><td>Midwest</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">171340</th><td class="num">2021</td><td>Midwest</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">670004</th><td class="num">2021</td><td>South</td><td class="num">167 of 11,838</td><td class="num">98.6</td></tr>
+<tr><th scope="row">231317</th><td class="num">2021</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">170039</th><td class="num">2019</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">151302</th><td class="num">2021</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">160008</th><td class="num">2021</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">100102</th><td class="num">2019</td><td>South</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">170133</th><td class="num">2019</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">260209</th><td class="num">2020</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">260209</th><td class="num">2021</td><td>Midwest</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">111300</th><td class="num">2019</td><td>South</td><td class="num">1,103 of 11,838</td><td class="num">90.7</td></tr>
+<tr><th scope="row">281321</th><td class="num">2019</td><td>Midwest</td><td class="num">2,147 of 11,838</td><td class="num">81.9</td></tr>
+<tr><th scope="row">140040</th><td class="num">2020</td><td>Midwest</td><td class="num">2,147 of 11,838</td><td class="num">81.9</td></tr>
+<tr><th scope="row">151335</th><td class="num">2021</td><td>Midwest</td><td class="num">2,147 of 11,838</td><td class="num">81.9</td></tr>
+<tr><th scope="row">140040</th><td class="num">2021</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">101310</th><td class="num">2019</td><td>South</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">151335</th><td class="num">2020</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">190314</th><td class="num">2021</td><td>South</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">241352</th><td class="num">2019</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">260064</th><td class="num">2021</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">440070</th><td class="num">2019</td><td>South</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">260064</th><td class="num">2020</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">2,639 of 11,838</td><td class="num">77.7</td></tr>
+<tr><th scope="row">210045</th><td class="num">2019</td><td>South</td><td class="num">5,672 of 11,838</td><td class="num">52.1</td></tr>
+<tr><th scope="row">510071</th><td class="num">2019</td><td>South</td><td class="num">6,747 of 11,838</td><td class="num">43.0</td></tr>
 </tbody></table>
 <h3>L2-penalized logistic</h3>
 <table class="data compact"><thead><tr><th scope="col">CCN</th><th scope="col">Year</th><th scope="col">Region</th><th scope="col">Rank</th><th scope="col">Percentile</th></tr></thead><tbody>
-<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">1,433 of 11,760</td><td class="num">87.8</td></tr>
-<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">1,433 of 11,760</td><td class="num">87.8</td></tr>
-<tr><th scope="row">490098</th><td class="num">2019</td><td>South</td><td class="num">3,117 of 11,760</td><td class="num">73.5</td></tr>
-<tr><th scope="row">170074</th><td class="num">2019</td><td>Midwest</td><td class="num">3,117 of 11,760</td><td class="num">73.5</td></tr>
-<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">3,667 of 11,760</td><td class="num">68.8</td></tr>
-<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">4,787 of 11,760</td><td class="num">59.3</td></tr>
+<tr><th scope="row">110040</th><td class="num">2019</td><td>South</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">140040</th><td class="num">2020</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">171340</th><td class="num">2021</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">170133</th><td class="num">2019</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">160008</th><td class="num">2021</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">170039</th><td class="num">2019</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">151335</th><td class="num">2021</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">281321</th><td class="num">2019</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">281321</th><td class="num">2020</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">260209</th><td class="num">2021</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">260209</th><td class="num">2020</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">231317</th><td class="num">2021</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">241352</th><td class="num">2019</td><td>Midwest</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">390084</th><td class="num">2019</td><td>Northeast</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">441319</th><td class="num">2019</td><td>South</td><td class="num">1 of 11,838</td><td class="num">100.0</td></tr>
+<tr><th scope="row">101301</th><td class="num">2019</td><td>South</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">151335</th><td class="num">2020</td><td>Midwest</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">111300</th><td class="num">2019</td><td>South</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">151302</th><td class="num">2021</td><td>Midwest</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">100102</th><td class="num">2019</td><td>South</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">670004</th><td class="num">2021</td><td>South</td><td class="num">1,854 of 11,838</td><td class="num">84.3</td></tr>
+<tr><th scope="row">440070</th><td class="num">2019</td><td>South</td><td class="num">2,235 of 11,838</td><td class="num">81.1</td></tr>
+<tr><th scope="row">190314</th><td class="num">2021</td><td>South</td><td class="num">2,966 of 11,838</td><td class="num">75.0</td></tr>
+<tr><th scope="row">101310</th><td class="num">2019</td><td>South</td><td class="num">2,966 of 11,838</td><td class="num">75.0</td></tr>
+<tr><th scope="row">260064</th><td class="num">2021</td><td>Midwest</td><td class="num">2,966 of 11,838</td><td class="num">75.0</td></tr>
+<tr><th scope="row">260064</th><td class="num">2020</td><td>Midwest</td><td class="num">3,987 of 11,838</td><td class="num">66.3</td></tr>
+<tr><th scope="row">140040</th><td class="num">2021</td><td>Midwest</td><td class="num">3,987 of 11,838</td><td class="num">66.3</td></tr>
+<tr><th scope="row">210045</th><td class="num">2019</td><td>South</td><td class="num">5,040 of 11,838</td><td class="num">57.4</td></tr>
+<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">5,040 of 11,838</td><td class="num">57.4</td></tr>
+<tr><th scope="row">510071</th><td class="num">2019</td><td>South</td><td class="num">5,040 of 11,838</td><td class="num">57.4</td></tr>
 </tbody></table>
 <h3>Discrete-time hazard</h3>
 <table class="data compact"><thead><tr><th scope="col">CCN</th><th scope="col">Year</th><th scope="col">Region</th><th scope="col">Rank</th><th scope="col">Percentile</th></tr></thead><tbody>
-<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">2,120 of 11,760</td><td class="num">82.0</td></tr>
-<tr><th scope="row">170074</th><td class="num">2019</td><td>Midwest</td><td class="num">2,120 of 11,760</td><td class="num">82.0</td></tr>
-<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">2,120 of 11,760</td><td class="num">82.0</td></tr>
-<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">2,120 of 11,760</td><td class="num">82.0</td></tr>
-<tr><th scope="row">490098</th><td class="num">2019</td><td>South</td><td class="num">2,120 of 11,760</td><td class="num">82.0</td></tr>
-<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">5,172 of 11,760</td><td class="num">56.0</td></tr>
+<tr><th scope="row">160008</th><td class="num">2021</td><td>Midwest</td><td class="num">7 of 11,838</td><td class="num">99.9</td></tr>
+<tr><th scope="row">100102</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">101310</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">101301</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">111300</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">140040</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">140040</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">110040</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">160008</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">151302</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">151335</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">151335</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">170133</th><td class="num">2019</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">170039</th><td class="num">2019</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">171340</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">190314</th><td class="num">2021</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">390084</th><td class="num">2019</td><td>Northeast</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">231317</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">241352</th><td class="num">2019</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">260064</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">260209</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">260064</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">260209</th><td class="num">2021</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">281321</th><td class="num">2019</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">441319</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">281321</th><td class="num">2020</td><td>Midwest</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">340133</th><td class="num">2021</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">390071</th><td class="num">2021</td><td>Northeast</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">440070</th><td class="num">2019</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">670004</th><td class="num">2021</td><td>South</td><td class="num">83 of 11,838</td><td class="num">99.3</td></tr>
+<tr><th scope="row">510071</th><td class="num">2019</td><td>South</td><td class="num">5,633 of 11,838</td><td class="num">52.4</td></tr>
+<tr><th scope="row">140143</th><td class="num">2021</td><td>Midwest</td><td class="num">5,633 of 11,838</td><td class="num">52.4</td></tr>
+<tr><th scope="row">210045</th><td class="num">2019</td><td>South</td><td class="num">5,890 of 11,838</td><td class="num">50.3</td></tr>
 </tbody></table>
-<p class="footnote">Ranks, not scores. A calibrated probability of 0.4% sounds like nothing until you note the base rate is 0.051%.</p>
+<p class="footnote">Ranks, not scores. A calibrated probability of 0.4% sounds like nothing until you note the base rate is 0.279%.</p>
 </div></section>
 <section><div class="rail"><span class="num">04</span></div><div class="body"><h2>Score distribution</h2><p class="standfirst">40 bins, counts on a log scale so a single spike does not flatten the rest of the shape.</p>
 <div class="dist-grid">
 
 <figure class="dist">
   <figcaption>XGBoost</figcaption>
-  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="6.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="13.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="19.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="26.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="32.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="39.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="58.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="65.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="71.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="91.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="97.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="117.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="123.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="143.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="201.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="221.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="253.50" y="40.75" width="5.50" height="3.25" class="spark-bar"/></svg>
-  <div class="axis"><span>0.000%</span>
-  <span>25.000%</span></div>
+  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="6.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="13.00" y="10.82" width="5.50" height="33.18" class="spark-bar"/><rect x="19.50" y="7.51" width="5.50" height="36.49" class="spark-bar"/><rect x="26.00" y="2.09" width="5.50" height="41.91" class="spark-bar"/><rect x="32.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="39.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="11.59" width="5.50" height="32.41" class="spark-bar"/><rect x="58.50" y="40.38" width="5.50" height="3.62" class="spark-bar"/><rect x="65.00" y="40.38" width="5.50" height="3.62" class="spark-bar"/><rect x="71.50" y="7.67" width="5.50" height="36.33" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="91.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="97.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="8.23" width="5.50" height="35.77" class="spark-bar"/><rect x="117.00" y="27.39" width="5.50" height="16.61" class="spark-bar"/><rect x="123.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="143.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="40.38" width="5.50" height="3.62" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="201.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="221.00" y="21.87" width="5.50" height="22.13" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="253.50" y="21.43" width="5.50" height="22.57" class="spark-bar"/></svg>
+  <div class="axis"><span>0.126%</span>
+  <span>6.349%</span></div>
   <dl class="stats">
-    <div><dt>median</dt><dd>0.000%</dd></div>
-    <div><dt>95th</dt><dd>0.000%</dd></div>
-    <div><dt>distinct</dt><dd>2</dd></div>
+    <div><dt>median</dt><dd>0.631%</dd></div>
+    <div><dt>95th</dt><dd>2.854%</dd></div>
+    <div><dt>distinct</dt><dd>23</dd></div>
   </dl>
 </figure>
 
 <figure class="dist">
   <figcaption>L2-penalized logistic</figcaption>
-  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="1.63" width="5.50" height="42.37" class="spark-bar"/><rect x="6.50" y="1.53" width="5.50" height="42.47" class="spark-bar"/><rect x="13.00" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="19.50" y="11.37" width="5.50" height="32.63" class="spark-bar"/><rect x="26.00" y="4.51" width="5.50" height="39.49" class="spark-bar"/><rect x="32.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="39.00" y="15.11" width="5.50" height="28.89" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="15.22" width="5.50" height="28.78" class="spark-bar"/><rect x="58.50" y="15.59" width="5.50" height="28.41" class="spark-bar"/><rect x="65.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="71.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="91.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="97.50" y="40.26" width="5.50" height="3.74" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="117.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="123.50" y="40.26" width="5.50" height="3.74" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="143.00" y="40.26" width="5.50" height="3.74" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="16.81" width="5.50" height="27.19" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="201.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="221.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="26.85" width="5.50" height="17.15" class="spark-bar"/><rect x="253.50" y="11.59" width="5.50" height="32.41" class="spark-bar"/></svg>
+  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="6.50" y="5.53" width="5.50" height="38.47" class="spark-bar"/><rect x="13.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="19.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="26.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="32.50" y="5.03" width="5.50" height="38.97" class="spark-bar"/><rect x="39.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="58.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="65.00" y="11.16" width="5.50" height="32.84" class="spark-bar"/><rect x="71.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="91.00" y="10.19" width="5.50" height="33.81" class="spark-bar"/><rect x="97.50" y="7.13" width="5.50" height="36.87" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="117.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="123.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="143.00" y="8.92" width="5.50" height="35.08" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="12.37" width="5.50" height="31.63" class="spark-bar"/><rect x="201.50" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="40.31" width="5.50" height="3.69" class="spark-bar"/><rect x="221.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="253.50" y="3.97" width="5.50" height="40.03" class="spark-bar"/></svg>
   <div class="axis"><span>0.000%</span>
-  <span>3.586%</span></div>
+  <span>1.659%</span></div>
   <dl class="stats">
-    <div><dt>median</dt><dd>0.209%</dd></div>
-    <div><dt>95th</dt><dd>0.877%</dd></div>
-    <div><dt>distinct</dt><dd>27</dd></div>
+    <div><dt>median</dt><dd>0.222%</dd></div>
+    <div><dt>95th</dt><dd>1.659%</dd></div>
+    <div><dt>distinct</dt><dd>19</dd></div>
   </dl>
 </figure>
 
 <figure class="dist">
   <figcaption>Discrete-time hazard</figcaption>
-  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="0.41" width="5.50" height="43.59" class="spark-bar"/><rect x="6.50" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="13.00" y="3.48" width="5.50" height="40.52" class="spark-bar"/><rect x="19.50" y="8.74" width="5.50" height="35.26" class="spark-bar"/><rect x="26.00" y="8.38" width="5.50" height="35.62" class="spark-bar"/><rect x="32.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="39.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="58.50" y="11.19" width="5.50" height="32.81" class="spark-bar"/><rect x="65.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="71.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="91.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="97.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="117.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="123.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="143.00" y="27.57" width="5.50" height="16.43" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="40.32" width="5.50" height="3.68" class="spark-bar"/><rect x="201.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="221.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="253.50" y="23.77" width="5.50" height="20.23" class="spark-bar"/></svg>
+  <svg viewBox="0 0 260 44" width="100%" height="44" role="img" aria-label="Distribution of predicted risk scores, log-scaled counts across 40 bins" preserveAspectRatio="none"><rect x="0.00" y="2.49" width="5.50" height="41.51" class="spark-bar"/><rect x="6.50" y="1.79" width="5.50" height="42.21" class="spark-bar"/><rect x="13.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="19.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="26.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="32.50" y="8.69" width="5.50" height="35.31" class="spark-bar"/><rect x="39.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="45.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="52.00" y="0.00" width="5.50" height="44.00" class="spark-bar"/><rect x="58.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="65.00" y="21.38" width="5.50" height="22.62" class="spark-bar"/><rect x="71.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="78.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="84.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="91.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="97.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="104.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="110.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="117.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="123.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="130.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="136.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="143.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="149.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="156.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="162.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="169.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="175.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="182.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="188.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="195.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="201.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="208.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="214.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="221.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="227.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="234.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="240.50" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="247.00" y="43.00" width="5.50" height="1.00" class="spark-bar"/><rect x="253.50" y="33.87" width="5.50" height="10.13" class="spark-bar"/></svg>
   <div class="axis"><span>0.000%</span>
-  <span>5.056%</span></div>
+  <span>5.426%</span></div>
   <dl class="stats">
-    <div><dt>median</dt><dd>0.130%</dd></div>
-    <div><dt>95th</dt><dd>0.603%</dd></div>
-    <div><dt>distinct</dt><dd>17</dd></div>
+    <div><dt>median</dt><dd>0.202%</dd></div>
+    <div><dt>95th</dt><dd>1.178%</dd></div>
+    <div><dt>distinct</dt><dd>12</dd></div>
   </dl>
 </figure>
 </div>
@@ -260,12 +331,12 @@ enough distinct values to threshold on. Rank correlation below 0.95, or fewer th
 
 <figure class="plate">
   <img src="images/shap_summary.png" alt="SHAP summary plot ranking feature contributions for the XGBoost model" loading="lazy">
-  <figcaption>Feature contributions, XGBoost. Operating margin and occupancy rate lead, which matches the rural-distress literature.</figcaption>
+  <figcaption>Feature contributions, XGBoost. Occupancy rate and operating margin lead, which matches the rural-distress literature.</figcaption>
 </figure>
 
 <figure class="plate">
   <img src="images/reliability_curves.png" alt="Reliability diagram plotting predicted probability against observed frequency" loading="lazy">
-  <figcaption>Reliability after isotonic calibration. Deviation from the diagonal at the high-score end is expected with six positive events.</figcaption>
+  <figcaption>Reliability after isotonic calibration. Deviation from the diagonal at the high-score end is expected with so few positive events.</figcaption>
 </figure>
 
 <figure class="plate">
@@ -291,7 +362,7 @@ enough distinct values to threshold on. Rank correlation below 0.95, or fewer th
 <section><div class="rail"><span class="num">06</span></div><div class="body"><h2>How to read this</h2>
 
 <div class="limits">
-  <p><span class="lim">Sample size.</span> 6 positive events in 11,760 rows.
+  <p><span class="lim">Sample size.</span> 33 positive events in 11,838 rows.
   Every point estimate here carries wide uncertainty and none should be quoted
   without that qualifier.</p>
   <p><span class="lim">Policy shock.</span> The hold-out overlaps the pandemic.

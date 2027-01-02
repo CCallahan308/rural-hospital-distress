@@ -49,7 +49,6 @@ log = get_logger("generate_profile")
 
 PROJECT_ROOT = config.PROJECT_ROOT
 OUT_DIR = PROJECT_ROOT / "reports" / "profiles"
-VINTAGE = "CMS Provider Data Catalog refresh (2024Q2) + HCRIS through FY2022"
 
 
 def _build_profile_data(
@@ -67,6 +66,8 @@ def _build_profile_data(
 
     peers, target_rows = find_peers(ccn, universe, k=n_peers)
     t = target_rows.iloc[0]
+
+    period = f"{t['outcome_start_date']} to {t['outcome_end_date']}"
 
     # --- Target outcomes ----------------------------------------------------
     hwr = float(t["hybrid_hwr"]) if pd.notna(t["hybrid_hwr"]) else float("nan")
@@ -122,6 +123,7 @@ def _build_profile_data(
         match_criteria=criteria,
         n_universe_reporting=int(universe["hybrid_hwr"].notna().sum()),
         n_universe_total=int(len(universe)),
+        period=period,
     )
     reported_count = sum(not np.isnan(v) for v in (hwr, star, hwm))
     completeness_line = reporting_completeness_line(reported_count)
@@ -133,7 +135,8 @@ def _build_profile_data(
         state=state,
         ownership=str(t["ownership"]),
         beds=float(t["beds_feat"]) if pd.notna(t["beds_feat"]) else float("nan"),
-        vintage=VINTAGE,
+        vintage=f"CMS Provider Data Catalog ({period}) + HCRIS through "
+                f"FY{config.OUTCOME_FEATURE_YEAR_CUTOFF}",
         generated_date=pd.Timestamp.today().strftime("%Y-%m-%d"),
         hwr_value=hwr,
         hwr_percentile=hwr_pct,

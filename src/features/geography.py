@@ -17,27 +17,13 @@ from __future__ import annotations
 
 import pandas as pd
 
+from src.data.entity_resolution import CMS_STATE_CODES
 from src.utils import get_logger
 
 log = get_logger(__name__)
 
 
-# ---------------------------------------------------------------------------
-# CMS CCN prefix -> state (provider-of-services convention, 2-digit codes)
-# ---------------------------------------------------------------------------
-_CCN_STATE: dict[int, str] = {
-    1: "AL", 2: "AK", 3: "AZ", 4: "AR", 5: "CA", 6: "CO", 7: "CT", 8: "DE",
-    9: "DC", 10: "FL", 11: "GA", 12: "HI", 13: "ID", 14: "IL", 15: "IN",
-    16: "IA", 17: "KS", 18: "KY", 19: "LA", 20: "ME", 21: "MD", 22: "MA",
-    23: "MI", 24: "MN", 25: "MS", 26: "MO", 27: "MT", 28: "NE", 29: "NV",
-    30: "NH", 31: "NJ", 32: "NM", 33: "NY", 34: "NC", 35: "ND", 36: "OH",
-    37: "OK", 38: "OR", 39: "PA", 40: "RI", 41: "SC", 42: "SD", 43: "TN",
-    44: "TX", 45: "UT", 46: "VT", 47: "VA", 48: "WA", 49: "WV", 50: "WI",
-    51: "WY", 52: "PR", 53: "VI", 54: "GU", 55: "AS",
-}
-
-
-_STATE_REGION: dict[str, str] = {
+STATE_TO_REGION: dict[str, str] = {
     # Northeast
     **{s: "Northeast" for s in [
         "CT", "ME", "MA", "NH", "RI", "VT", "NJ", "NY", "PA"]},
@@ -59,13 +45,15 @@ _STATE_REGION: dict[str, str] = {
 def ccn_to_state(ccn) -> str:
     """Map a CCN (int or numeric str) to its 2-letter state code.
 
+    The panel stores CCNs as integers, so the leading zero of 01-09 is restored.
+
     Returns ``"Unknown"`` if the prefix is not a recognised CMS code.
     """
     try:
-        prefix = int(str(int(ccn))[:2])
+        prefix = f"{int(ccn):06d}"[:2]
     except (ValueError, TypeError):
         return "Unknown"
-    return _CCN_STATE.get(prefix, "Unknown")
+    return CMS_STATE_CODES.get(prefix, "Unknown")
 
 
 def add_geography(df: pd.DataFrame, *, ccn_col: str = "pn") -> pd.DataFrame:
@@ -83,10 +71,8 @@ def add_geography(df: pd.DataFrame, *, ccn_col: str = "pn") -> pd.DataFrame:
     A shallow copy of *df* with the added columns.
     """
     out = df.copy()
-    prefix = out[ccn_col].apply(lambda x: int(str(int(x))[:2])
-                                if pd.notna(x) else -1)
-    out["state_code"] = prefix.map(_CCN_STATE).fillna("Unknown")
-    out["census_region"] = out["state_code"].map(_STATE_REGION).fillna("Territory")
+    out["state_code"] = out[ccn_col].map(ccn_to_state)
+    out["census_region"] = out["state_code"].map(STATE_TO_REGION).fillna("Territory")
     log.info("Added geography: %d regions, top region=%s",
              out["census_region"].nunique(),
              out["census_region"].value_counts().index[0])

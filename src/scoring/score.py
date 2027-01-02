@@ -167,7 +167,7 @@ def format_report(result: dict) -> str:
 
     lines.append("-" * 60)
     lines.append("NOTE: This score is a screening signal, not a prediction.")
-    lines.append("      The model failed to generalize to the 2019-2021 hold-out.")
+    lines.append("      It is not a probability to act on.")
     lines.append("      Use with caution. See reports/model_card.md.")
     lines.append("=" * 60)
     return "\n".join(lines)

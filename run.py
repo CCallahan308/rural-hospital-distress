@@ -48,8 +48,10 @@ TARGETS: dict[str, Target] = {
     # not produce a working environment. Both files are fully pinned.
     "install": Target("Install pinned dependencies and the project (editable).",
                       [PY, "-m", "pip", "install", "-r", "requirements.txt"]),
-    "data": Target("Download + cache raw datasets (HCRIS + Sheps closures).",
+    "data": Target("Download + cache raw datasets (HCRIS, Sheps closures, CMS facilities).",
                    [PY, "-m", "src.pipelines.data_pipeline"]),
+    "crosswalk": Target("Match each Sheps closure to its CCN.",
+                        [PY, "-m", "src.data.entity_resolution"]),
     "features": Target("Build the leakage-safe hospital-year feature panel.",
                        [PY, "-m", "src.pipelines.feature_pipeline"]),
     "quality": Target("Build the CAH quality analysis panel (outcome: Hybrid_HWR).",
@@ -84,9 +86,9 @@ TARGETS: dict[str, Target] = {
     "publish": Target("Regenerate findings.json and the static Pages report.",
                       deps=("findings", "dashboard")),
     "all": Target(
-        "Full pipeline: data -> features -> quality -> train -> evaluate -> "
+        "Full pipeline: data -> crosswalk -> features -> quality -> train -> evaluate -> "
         "explain -> dashboard -> sensitivity.",
-        deps=("data", "features", "quality", "quality-model", "quality-explain",
+        deps=("data", "crosswalk", "features", "quality", "quality-model", "quality-explain",
               "train", "evaluate", "explain", "dashboard", "sensitivity"),
     ),
 }

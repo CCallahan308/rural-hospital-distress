@@ -234,15 +234,20 @@ def build_targets(
     ----------------------------
       target_close_within_k : 1 if the hospital closes/converts in any
                               year from t+1 through t+K (K=horizon),
-                              else 0. NaN for hospital-years whose window
-                              extends beyond observation (admin. censored).
+                              else 0. NaN for hospital-years whose outcome
+                              is not known (administratively censored).
+
+    The outcome is known when the window ends within the panel's years and
+    either the hospital still reports at the end of the window or it is on the
+    closure list. A hospital that closed stops reporting, so asking it for
+    reports after its closure would drop exactly the rows that matter.
 
     Notes
     -----
     * Targets are derived ONLY from closure_year (Sheps list). No feature
       information participates in target creation.
-    * For each CCN we sort by year and treat the last observed year as
-      the administrative censoring time.
+    * For each CCN without an event, the last observed year is the
+      administrative censoring time.
     """
     out = df.sort_values([entity_col, time_col]).copy()
 
@@ -268,7 +273,8 @@ def build_targets(
         & (event_yr >= window_start)
         & (event_yr <= window_end)
     )
-    labelable = out["_last_year"] >= window_end
+    labelable = (window_end <= out[time_col].max()) & (
+        has_event | (out["_last_year"] >= window_end))
     out["target_close_within_k"] = np.where(
         labelable,
         will_close_in_window.astype(int),

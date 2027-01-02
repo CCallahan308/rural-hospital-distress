@@ -1,7 +1,10 @@
-# Predicting Rural Hospital Closures, and Where the Signal Runs Out
+# Predicting Rural Hospital Closures, and Checking the Answer Key
 
-This is a write-up of my master's capstone. It explains what I built, what I found,
-and why the most interesting result is a model that fails on the most recent data.
+This is a write-up of my master's capstone. It explains what I built, what I found, and how
+two defects made me publish a conclusion that was wrong.
+
+*Revised 1 January 2027. The first version reported that the model failed on 2019-2021 and
+blamed the pandemic. Neither part holds up.*
 
 ---
 
@@ -15,8 +18,8 @@ task: take public financial data, label the hospitals that later closed, train a
 classifier.
 
 The complication is that closures are rare. Across about 90,000 hospital-years, only
-133 are followed by a closure within two years. That is a 0.15% base rate. At that
-prevalence a model that predicts "nobody closes" is 99.85% accurate and useless, and the
+309 are followed by a closure within two years. That is a 0.34% base rate. At that
+prevalence a model that predicts "nobody closes" is 99.66% accurate and useless, and the
 standard metrics will mislead you unless you pick them carefully.
 
 <p align="center">
@@ -45,43 +48,60 @@ today.
 
 ## How I set it up
 
-I built the pipeline so that neither mistake is possible.
+I built the pipeline to rule out both mistakes.
 
 - A t-1 settlement lag. To predict closure in years t+1 and t+2, the model only sees
   financial data fully settled through t-1. Unsettled years are blanked before the lag is
   applied, so recent missingness cannot become a feature.
-- Forward-chaining temporal cross-validation. Seven expanding-window folds, always
-  training on earlier years and validating on later ones, with a single 2019-2021 hold-out
-  that nothing in development was allowed to touch.
-- A written leakage audit. Ten checks (no post-closure rows, no target-derived features,
+- Forward-chaining temporal cross-validation. Expanding-window folds, always training on
+  earlier years and validating on later ones, with a 2019-2021 hold-out. Each fold skips the
+  year before its validation window, because that year's two-year outcome overlaps it.
+- A written leakage audit. Eleven checks (no post-closure rows, no target-derived features,
   train-only preprocessing, and so on), each tied to an automated test.
 - Metrics that respect the base rate. PR-AUC as the primary number, the base rate quoted
   beside it, and isotonic calibration so the probabilities mean something.
 
-This is most of the work, and it is the part that decides whether the eventual result can
-be trusted.
+This is most of the work. It turned out not to be enough.
+
+## Two defects
+
+**The calibrator.** My first hold-out result was an AUROC of exactly 0.50. I explained it
+with COVID relief funding, and a rerun on 2017-2018 seemed to agree. The real cause was my
+own code: the isotonic calibrator was fit on the model's predictions for its own training
+rows, which turned nearly every hold-out score into exactly zero.
+
+**The labels.** The closure list gives hospital names, and the financial data uses hospital
+numbers. I linked them by name similarity and a hand-entered list, and never checked either
+against an address. When each number was compared with Medicare's facility file, only 123 of
+194 belonged to a hospital in the closure's city. Many "closed" hospitals in the training
+data were open, and many real closures were labelled as survivors. Matches now have to agree
+on the city: 186 of 198 closures have a number, and the other 12 are listed with the reason.
+
+Fixing the labels exposed three smaller defects, described in `DECISIONS.md`. Everything
+below comes from the corrected data.
 
 ## What worked
 
-Under temporal cross-validation the models found real signal. XGBoost reached a PR-AUC of
-0.131 against the 0.16% base rate, about 80 times the base rate. The linear models were
-weaker but still well above chance.
+Under temporal cross-validation the models found real signal. XGBoost reached a mean PR-AUC
+of 0.043 against a 0.34% base rate in training, about 13 times as high. The linear models
+reached 0.026 to 0.027.
 
 <p align="center">
   <img src="reports/modeling/figures/pr_auc_comparison.png" width="60%" alt="PR-AUC by model">
 </p>
 
-What reassured me more than the number was what the model used to get there. The SHAP
-analysis put operating margin and occupancy rate at the top, followed by throughput and
-size. Those are the drivers the clinical-finance literature points to, so the model had
-learned the distress signature rather than some artifact.
+The SHAP analysis puts occupancy rate and operating margin at the top, followed by revenue
+and expenses. Those are drivers the clinical-finance literature points to. That is weaker
+comfort than it sounds: the model trained on wrong labels had pointed to much the same
+drivers.
 
 <p align="center">
   <img src="reports/modeling/figures/shap_summary.png" width="60%" alt="SHAP summary">
 </p>
 
-Calibration held up reasonably well after isotonic regression, which matters if someone is
-going to read a "2% risk" and act on it.
+Calibration is a weak spot. In cross-validation the highest scores overstate the risk, and on
+the hold-out the average chance is 1.8 to 3.3 times the rate that occurred. Nobody should
+read a "2% risk" from this model and act on it.
 
 <p align="center">
   <img src="reports/modeling/figures/reliability_curves.png" width="55%" alt="Reliability curves">
@@ -89,37 +109,29 @@ going to read a "2% risk" and act on it.
 
 ## The hold-out
 
-Then I scored the 2019-2021 hold-out, the period the model had never seen. It failed. Of
-the six hospitals that actually closed in that window, the models flagged none, at any
-threshold. XGBoost, the strongest model in cross-validation, dropped to an AUROC of 0.50,
-a coin flip. Its cross-validation PR-AUC of 0.131 fell to 0.0005.
+On 2019-2021 there are 11,838 hospital-years, and 33 of them are followed by a closure.
 
-I could have buried that and reported the cross-validation number instead. The more useful
-question is whether the model was bad or the world had changed.
+| Model | Raw AUROC | Raw PR-AUC | Closures in the top 10% |
+|---|---|---|---|
+| XGBoost | 0.822 | 0.0160 | 10 of 33 |
+| L2-penalized logistic | 0.828 | 0.0119 | 12 of 33 |
+| Discrete-time hazard | 0.822 | 0.0122 | 13 of 33 |
 
-## Model, or world?
+The models rank closures well above chance. They also miss most of them: a reviewer who
+looked at the riskiest tenth would see about a third of the closures, among more than a
+thousand hospital-years with none. With 33 positives the uncertainty is wide, and the three
+models cannot be told apart.
 
-To separate those two explanations I reran the same pipeline with the hold-out moved
-earlier, to 2017-2018, before the pandemic. If the model was simply bad it should fail
-there too. If something changed in 2019-2021 it should recover on a pre-COVID window.
+This is also no longer a hold-out scored once. I scored it with the wrong labels first, then
+again with the right ones, and I decided to leave 2018 out of training in between. That
+choice lowers the scores.
 
-It recovered. On the 2017-2018 hold-out the best model reached AUROC 0.73, and XGBoost's
-PR-AUC went from 0.0005 to 0.07, about 20 times the base rate. The distress-to-closure
-relationship the model learned was intact before the pandemic.
+## And the pandemic?
 
-The most likely explanation is a policy-driven shift. During 2019-2021 the CARES Act, the
-Provider Relief Fund, and PPP loans put emergency money into hospitals. Closures that the
-financials would have predicted did not happen, and the financial features were themselves
-distorted by one-time relief inflows. A model trained on pre-pandemic data had no way to
-anticipate that.
-
-I want to be careful not to overstate this. The pre-COVID window is also an easier test:
-it has a higher base rate (0.37% versus 0.05%) and 29 positive cases versus 6, so some of
-the recovery reflects a larger, less noisy test set rather than the regime change alone.
-And XGBoost's exact-0.50 collapse is consistent with a second possibility, that the
-non-linear model overfit temporal structure in a way the linear models did not. The
-evidence points most strongly at the COVID interventions, but I would call it
-well-supported, not proven.
+Moving the hold-out to 2017-2018 gives a best calibrated AUROC of 0.81, against 0.83 for
+2019-2021. Lift is higher before the pandemic (5.1x against 3.3x), but the windows also
+differ in base rate, number of closures, and training years. So the data does not support my
+original story that relief funding broke the model. It does not rule out a smaller effect.
 
 <p align="center">
   <img src="reports/modeling/figures/decision_curve.png" width="55%" alt="Decision curve">
@@ -127,29 +139,23 @@ well-supported, not proven.
 
 ## What I took from it
 
-- The validation design was the most important decision in the project. Choosing temporal
-  validation over a random split is the difference between a trustworthy 0.13 and a
-  meaningless 0.87.
-- Pick metrics that cannot flatter you. AUROC looked acceptable in places where PR-AUC,
-  read against the base rate, told the real and more sobering story.
-- A model inherits the assumptions of the period it was trained on. A large policy shock
-  broke the link between the features and the outcome, so any deployed risk model needs a
-  plan for regime changes, not just a validation score.
-- A documented negative result is worth something. "Public cost-report data alone cannot
-  reliably predict rural closures across a policy shock, and here is the experiment that
-  shows why" is more useful to the next analyst than another leaky 0.9.
+- Check the answer key. I audited the features for leakage in ten ways and never checked
+  that the closures were attached to the right hospitals.
+- A round number is a warning. An AUROC of exactly 0.50 was a bug report, not a finding.
+- A good story makes a bad result easy to accept. The pandemic explanation was plausible, so
+  I stopped looking.
+- Pick metrics that cannot flatter you. An AUROC of 0.82 sounds strong. A PR-AUC of 0.016
+  shows how many false alarms come with it.
 
 ## What I would do next
 
-The ceiling here is in the data, not the method. The published models that beat this one
-used market-context features (local poverty, distance to the nearest referral hospital,
-system affiliation) drawn from proprietary CMS claims data that is not public. The next
-step is to add those market features and a policy-intervention indicator, then re-validate
-once post-COVID outcomes from 2022 onward are fully observable. I would also test whether a
-model that explicitly takes in relief-funding flows can stay calibrated through a shock.
+The published models that report higher scores used market-context features (local poverty,
+distance to the nearest referral hospital, system affiliation), partly from CMS claims data
+that is not public. The next step is to add the ones that are public, use a real rural flag
+instead of a 150-bed limit, and validate again once outcomes from 2022 onward are complete.
 
 ---
 
 *Code, data lineage, the leakage audit, the model card, and the full paper are in this
-repository. Every number above is reproducible from a committed script; `reports/modeling/`
-holds the raw results, and `make all` regenerates them.*
+repository. The model scores above come from committed scripts; `reports/modeling/`
+holds the raw results, and `python run.py all findings` regenerates them.*

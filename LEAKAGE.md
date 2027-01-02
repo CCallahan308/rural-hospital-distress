@@ -4,7 +4,7 @@
 **Date**: 2026-06-23
 **Owner**: Data Engineer (panel construction) / Evaluator (audit)
 **Panel**: `/data/processed/hospital_year_panel.parquet`
-**Verification script**: `verify_leakage.py` (run `python verify_leakage.py`)
+**Verification script**: `scripts/verify_leakage.py` (run `python scripts/verify_leakage.py`)
 
 ---
 
@@ -137,26 +137,28 @@ into feature columns.
 | L8 | Binary target window correct (t+1..t+K, K=2) | PASS | Check 6; tests TestBinaryTargetWindow.* |
 | L9 | Lag never crosses hospital entities | PASS | test test_no_cross_entity_bleeding |
 | L10 | First observed year has NaN feature (no fabricated prior data) | PASS | test test_first_year_has_nan_feature |
+| L11 | No closure is an outcome in both training and evaluation (last training year = first evaluation year - K) | PASS | tests/test_holdout_boundary.py |
 
-**GATE STATUS**: Items L1-L10 ALL PASS.
+**GATE STATUS**: Items L1-L11 ALL PASS. L11 was added on 2027-01-01. Before then, training
+through 2018 shared closures with the 2019-2021 hold-out.
 
 ---
 
 ## 8. Phase 5 Evaluator Sign-Off
 
-**Date**: 2026-06-28
+**Date**: 2026-06-28, updated 2027-01-01
 **Evaluator**: Automated assertions in `run_phase5_evaluation.py`
 
 | Check | Status | Evidence |
 |-------|--------|----------|
-| Holdout never influenced hyperparameters | PASS | Hparams selected on <=2018 folds only (7 temporal folds); holdout scored once |
+| Holdout never influenced hyperparameters | PASS | Hparams selected on <=2017 folds only. The holdout was scored again after the labels were corrected |
 | No random k-fold | PASS | All validation is temporal (forward-chaining expanding window) |
-| Base rate stated everywhere | PASS | Holdout base rate = 0.000510; CV base rate = 0.001625 |
+| Base rate stated everywhere | PASS | Holdout base rate = 0.002788; training base rate = 0.003357 |
 | PR-AUC is primary metric | PASS | Used as Optuna objective and reported first in all tables |
 | Preprocessor fit on train fold only | PASS | LeakageSafePreprocessor.fit() called on train fold; .transform() on val/holdout |
-| Calibration fit on training predictions | PASS | Calibrator.fit() on in-sample training predictions; .transform() on holdout |
+| Calibration fit on out-of-fold training predictions | PASS | Calibrator.fit() on out-of-fold predictions; .transform() on holdout. Fitting on in-sample predictions was a defect, fixed in July 2026 |
 | Year-intercept alignment | PASS | Holdout year dummies aligned to training year columns (missing filled with 0.0) |
-| No holdout data in any CV fold | PASS | Assert: max CV year (2018) < holdout start (2019) |
+| No holdout data in any CV fold | PASS | Assert: max CV year (2017) < holdout start (2019) |
 
 ---
 
@@ -173,8 +175,8 @@ quality panel and records the new checks specific to it.
 ### Outcome window vs. feature year (cross-sectional L1 analog)
 
 The CMS Provider Data Catalog publishes only the latest refresh of
-`Hybrid_HWR`. The current refresh's claims window is **2023-07-01 to
-2024-06-30** (recorded in the panel's `outcome_start_date` /
+`Hybrid_HWR`. The current refresh's claims window is **2024-07-01 to
+2025-06-30** (recorded in the panel's `outcome_start_date` /
 `outcome_end_date` columns). To prevent the outcome's own claims window from
 leaking into features, every CAH's features are taken from the most recent
 **settled** HCRIS year at or before
